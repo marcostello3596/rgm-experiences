@@ -767,3 +767,6 @@ img[src*="exp-aeropuerto"] { object-position: 42% 50%; }
   .footer { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .footer__legal { flex-direction: column; align-items: flex-start; gap: 8px; padding-right: 84px; }
 }
+
+/* Sin foto ancha entre la ficha y "Otros departamentos" */
+.apt-book + .apt-more { padding-top: 0; }

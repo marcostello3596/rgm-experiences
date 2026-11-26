@@ -84,7 +84,7 @@ window.RGM_APARTMENTS = [
     slug: 'aristides', name: 'Arístides', zone: 'Ciudad de Mendoza', img: 'img/apts/aristides/01.jpg', img2: 'img/apts/aristides/02.jpg',
     coords: [-32.89232, -68.85418],
     tag: { es: 'Sobre la calle Arístides · Bares y restaurantes en la puerta · Hasta 4 huéspedes', en: 'On Arístides street · Bars and restaurants at the door · Up to 4 guests', pt: 'Na rua Arístides · Bares e restaurantes na porta · Até 4 hóspedes' },
-    bedrooms: 1, baths: 1, sleeps: 4, parking: false
+    bedrooms: 1, baths: 1, sleeps: 4, sleepsLabel: '3/4', parking: false
   }
 ];
 

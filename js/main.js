@@ -34,6 +34,7 @@
   function aptPrefix(a) { return a.kind === 'house' ? t('apts.prefixHouse') : t('apts.prefix'); }
   function aptLabel(a) { return a.kind === 'house' ? t('apts.prefixHouse') + ' ' + a.name : a.name; }
   function fmtRooms(n) { return n === 0 ? t('apts.studio') : fmtNum(n); }
+  function fmtSleeps(a) { return a.sleepsLabel || fmtNum(a.sleeps); }
   function maxGuests(a) { return a && a.sleeps ? a.sleeps : 12; }
   function waLink(text) { return 'https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(text); }
 
@@ -117,7 +118,7 @@
         '<p class="apts__tag">' + L(a.tag) + '</p>' +
         '<dl class="facts"><div><dt>' + t('apts.bedrooms') + '</dt><dd>' + fmtRooms(a.bedrooms) + '</dd></div>' +
         '<div><dt>' + t('apts.baths') + '</dt><dd>' + fmtNum(a.baths) + '</dd></div>' +
-        '<div><dt>' + t('apts.sleeps') + '</dt><dd>' + fmtNum(a.sleeps) + '</dd></div></dl>' +
+        '<div><dt>' + t('apts.sleeps') + '</dt><dd>' + fmtSleeps(a) + '</dd></div></dl>' +
         '<a class="link-cta" href="' + aptURL(a) + '">' + t('apts.cta') + ' ' + ARR + '</a>' +
         '</article>';
     }).join('');
@@ -851,7 +852,7 @@
       if (a.kind === 'house') $$('[data-i18n="apt.eyebrow"]').forEach(function (el) { el.textContent = t('apt.eyebrowHouse'); });
       $('[data-apt-zone]').textContent = zoneName(a.zone);
       $('[data-apt-stats]').innerHTML = [
-        ['apt.guests', fmtNum(a.sleeps)], ['apt.bedrooms', fmtRooms(a.bedrooms)], ['apt.baths', fmtNum(a.baths)], ['apt.beds', D.beds && typeof D.beds === 'object' ? L(D.beds) : fmtNum(D.beds != null ? D.beds : a.bedrooms)]
+        ['apt.guests', fmtSleeps(a)], ['apt.bedrooms', fmtRooms(a.bedrooms)], ['apt.baths', fmtNum(a.baths)], ['apt.beds', D.beds && typeof D.beds === 'object' ? L(D.beds) : fmtNum(D.beds != null ? D.beds : a.bedrooms)]
       ].map(function (x) { return '<div><dt class="eyebrow">' + t(x[0]) + '</dt><dd>' + x[1] + '</dd></div>'; }).join('');
       $('[data-apt-gallery]').innerHTML = gallery.slice(0, 5).map(function (src, i) {
         return '<button type="button" class="apt-gal__tile" data-lightbox-open="' + i + '" aria-label="' + t('apt.viewAll') + ' ' + (i + 1) + '/' + gallery.length + '">' +
@@ -884,7 +885,7 @@
       }).join('') : '<p class="muted">' + t('apt.noReviews') + '</p>';
       $('[data-apt-guests]').textContent = ag;
       $('[data-apt-max]').textContent = a.sleeps ? t('book.maxGuests', { n: a.sleeps }) : '';
-      var wide = $('[data-apt-wide]'); wide.src = gallery[gallery.length - 1];
+      var wide = $('[data-apt-wide]'); if (wide) wide.src = gallery[gallery.length - 1];
       // Sin fotos todavía (una sola imagen): galería de una columna, sin foto ancha ni "ver todas"
       var few = gallery.length < 2;
       $('[data-apt-gallery]').classList.toggle('apt-gal--single', few);
