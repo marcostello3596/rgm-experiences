@@ -79,6 +79,12 @@ window.RGM_APARTMENTS = [
     coords: [-32.88620, -68.84082],
     tag: { es: 'Luminoso · Piso de parquet · Sobre Av. España arbolada', en: 'Bright · Parquet floors · On leafy Av. España', pt: 'Iluminado · Piso de parquet · Na arborizada Av. España' },
     bedrooms: 1, baths: 1, sleeps: 3, parking: false
+  },
+  {
+    slug: 'aristides', name: 'Arístides', zone: 'Ciudad de Mendoza', img: 'img/apts/aristides/01.jpg', img2: 'img/apts/aristides/02.jpg',
+    coords: [-32.89232, -68.85418],
+    tag: { es: 'Sobre la calle Arístides · Bares y restaurantes en la puerta · Hasta 4 huéspedes', en: 'On Arístides street · Bars and restaurants at the door · Up to 4 guests', pt: 'Na rua Arístides · Bares e restaurantes na porta · Até 4 hóspedes' },
+    bedrooms: 1, baths: 1, sleeps: 4, parking: false
   }
 ];
 

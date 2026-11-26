@@ -313,6 +313,36 @@ export const CATALOG: CatalogEntry[] = [
       "Ascensor"
     ],
     "basePrice": 38
+  },
+  {
+    "slug": "aristides",
+    "names": [
+      "Arístides"
+    ],
+    "publicName": "Apartamento Arístides",
+    "bedrooms": 1,
+    "beds": 2,
+    "bathrooms": 1,
+    "photos": [
+      "/img/apts/aristides/01.jpg",
+      "/img/apts/aristides/02.jpg",
+      "/img/apts/aristides/03.jpg",
+      "/img/apts/aristides/04.jpg",
+      "/img/apts/aristides/05.jpg",
+      "/img/apts/aristides/06.jpg",
+      "/img/apts/aristides/07.jpg",
+      "/img/apts/aristides/08.jpg",
+      "/img/apts/aristides/09.jpg"
+    ],
+    "amenities": [
+      "Wi-Fi",
+      "Aire acondicionado",
+      "Ventilador",
+      "Cocina equipada",
+      "TV",
+      "Ropa blanca"
+    ],
+    "basePrice": 0
   }
 ];
 
