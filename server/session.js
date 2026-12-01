@@ -1,10 +1,11 @@
 /**
- * Sesión del panel con una contraseña compartida.
+ * Sesión del panel con un PIN compartido de 6 dígitos.
  *
- * - La contraseña vive sólo en el servidor (variable de entorno ADMIN_PASSWORD).
+ * - El PIN vive sólo en el servidor (variable de entorno ADMIN_PIN).
  * - Al entrar se entrega una cookie HttpOnly firmada con HMAC-SHA256; el navegador no puede leerla ni falsificarla.
- * - La clave de firma sale de ADMIN_PASSWORD + BEDS24_REFRESH_TOKEN (+ SESSION_SECRET si existe): cambiar la contraseña
- *   cierra todas las sesiones abiertas.
+ * - La clave de firma sale de ADMIN_PIN + BEDS24_REFRESH_TOKEN (+ SESSION_SECRET si existe), así que no depende
+ *   sólo del PIN. Cambiar el PIN cierra todas las sesiones abiertas.
+ * - Un PIN corto se puede adivinar probando: api/admin/session.js limita los intentos.
  */
 import { getCookie, isLocalHttp } from './http.js';
 
@@ -15,19 +16,21 @@ const enc = new TextEncoder();
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 
 async function key() {
-  const material = [process.env.ADMIN_PASSWORD || '', process.env.BEDS24_REFRESH_TOKEN || '', process.env.SESSION_SECRET || ''].join('\u0000');
+  const material = [pin(), process.env.BEDS24_REFRESH_TOKEN || '', process.env.SESSION_SECRET || ''].join('\u0000');
   const digest = await crypto.subtle.digest('SHA-256', enc.encode('rgm-admin-session|' + material));
   return crypto.subtle.importKey('raw', digest, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
+const pin = () => String(process.env.ADMIN_PIN || '').trim();
+
 export function passwordConfigured() {
-  return (process.env.ADMIN_PASSWORD || '').length >= 10;
+  return /^\d{6}$/.test(pin());
 }
 
 /** Comparación en tiempo constante (se comparan los hashes para no filtrar el largo). */
 export async function passwordMatches(candidate) {
-  const a = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(candidate ?? ''))));
-  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(process.env.ADMIN_PASSWORD || '')));
+  const a = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(String(candidate ?? '').trim())));
+  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(pin())));
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0 && passwordConfigured();

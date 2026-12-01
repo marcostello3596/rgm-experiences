@@ -3,7 +3,7 @@
 Aplicación aparte del sitio público. Se escribe acá (`admin-src/`) y se compila como archivos estáticos
 en `../admin/`, que es lo que publica Vercel junto con el resto del sitio. El sitio público no se toca.
 
-**Producción: conectado a Beds24** con contraseña (ver `src/services/beds24/README.md`).
+**Producción: conectado a Beds24** con PIN de 6 dígitos (ver `src/services/beds24/README.md`).
 `npm run dev` sigue abriendo la demostración con datos ficticios.
 
 ## Uso
@@ -48,4 +48,4 @@ src/
 
 - `../api/admin/session.js` y `../api/admin/beds24.js`: funciones de Vercel (formato Web: `export function GET/POST(request)`).
 - `../server/`: código compartido de esas funciones (sesión, cliente de Beds24).
-- Variables de entorno: `BEDS24_REFRESH_TOKEN`, `ADMIN_PASSWORD` (ver el README de Beds24).
+- Variables de entorno: `BEDS24_REFRESH_TOKEN`, `ADMIN_PIN` (ver el README de Beds24).

@@ -152,7 +152,7 @@ export default function SettingsPage() {
         <div className="max-w-3xl space-y-4">
           {services.mode === 'live' ? (
             <Notice tone="green" icon={ShieldAlert}>
-              <strong>El panel está protegido con contraseña.</strong> La contraseña se verifica en el servidor y la sesión dura 12 horas (cookie que el navegador no puede leer). Para cambiar la contraseña o cerrar todas las sesiones, cambiá la variable ADMIN_PASSWORD en Vercel y volvé a publicar.
+              <strong>El panel está protegido con un PIN de 6 dígitos.</strong> El PIN se verifica en el servidor y la sesión dura 12 horas (cookie que el navegador no puede leer). Para cambiar el PIN o cerrar todas las sesiones, cambiá la variable ADMIN_PIN en Vercel y volvé a publicar.
             </Notice>
           ) : (
             <Notice tone="amber" icon={ShieldAlert}>
@@ -164,7 +164,7 @@ export default function SettingsPage() {
             <DL items={[['Sesión actual', session ? `${session.name} · ${ROLE[session.role].label}` : '—'], ['Inicio de sesión', session?.secured ? 'Activo' : 'No implementado'], ['Datos', services.mode === 'demo' ? 'Ficticios, en este navegador' : 'Reales'], ['Buscadores', 'La página pide no ser indexada (noindex)']]} />
             <h4 className="mt-5 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{services.mode === 'live' ? 'Protección' : 'Antes de usarlo con datos reales'}</h4>
             <ul className="space-y-2">
-              {(services.mode === 'live' ? ([[true, 'Contraseña verificada en el servidor (variable ADMIN_PASSWORD)'], [true, 'Sesión con cookie HttpOnly firmada; cada pedido de datos la valida'], [true, 'Credencial de Beds24 sólo en el servidor (BEDS24_REFRESH_TOKEN)'], [true, 'Límite de intentos de contraseña'], [false, 'Usuarios individuales con roles (hoy hay una sola contraseña compartida)']] as [boolean, string][]) : ([[false, 'Proteger /admin en el servidor: contraseña de Vercel o sesión con un proveedor de identidad'], [false, 'Usuarios reales con contraseña o acceso con Google, validados en el servidor'], [false, 'Permisos por rol aplicados también en el backend'], [true, 'Sin contraseñas ni claves de API en el código del navegador'], [true, 'Roles y secciones por rol ya definidos en la interfaz']] as [boolean, string][])).map(([ok, label]) => (
+              {(services.mode === 'live' ? ([[true, 'PIN verificado en el servidor (variable ADMIN_PIN)'], [true, 'Sesión con cookie HttpOnly firmada; cada pedido de datos la valida'], [true, 'Credencial de Beds24 sólo en el servidor (BEDS24_REFRESH_TOKEN)'], [true, 'Límite de intentos del PIN (5 por IP y 20 en total cada 15 minutos)'], [false, 'Usuarios individuales con roles (hoy hay un solo PIN compartido)']] as [boolean, string][]) : ([[false, 'Proteger /admin en el servidor: contraseña de Vercel o sesión con un proveedor de identidad'], [false, 'Usuarios reales con contraseña o acceso con Google, validados en el servidor'], [false, 'Permisos por rol aplicados también en el backend'], [true, 'Sin contraseñas ni claves de API en el código del navegador'], [true, 'Roles y secciones por rol ya definidos en la interfaz']] as [boolean, string][])).map(([ok, label]) => (
                 <li key={String(label)} className="flex items-start gap-2.5 text-sm text-body">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-soft" />}{label}</li>
               ))}
             </ul>

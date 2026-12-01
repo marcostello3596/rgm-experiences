@@ -4,7 +4,7 @@ import { sessionApi } from '@/services/live/api';
 /**
  * ACCESO AL PANEL
  *
- * - Con Beds24 (producción): contraseña compartida verificada en el servidor (api/admin/session.js).
+ * - Con Beds24 (producción): PIN compartido de 6 dígitos verificado en el servidor (api/admin/session.js).
  *   La sesión es una cookie HttpOnly firmada; cada pedido de datos la valida en el servidor.
  *   El código del panel es público, pero sin sesión no puede leer ni escribir ningún dato.
  * - En la demostración (`npm run dev`) no hay inicio de sesión: los datos son ficticios y viven en el navegador.
@@ -37,7 +37,7 @@ export const demoAuthProvider: AuthProvider = {
 
 const LIVE_SESSION: Session = { userId: 'usr_admin', name: 'Administrador', email: '', role: 'admin', secured: true };
 
-/** Sesión con contraseña compartida contra las funciones del servidor. */
+/** Sesión con PIN compartido contra las funciones del servidor. */
 export const passwordAuthProvider: AuthProvider = {
   getSession: async () => ((await sessionApi.status()).authenticated ? LIVE_SESSION : null),
   signIn: async (password: string) => {

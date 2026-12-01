@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv as viteEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
@@ -35,9 +35,22 @@ function localApi(): Plugin {
   };
 }
 
+/**
+ * Origen de los datos según el modo, fijado acá y no en archivos .env (que git ignora: un clon nuevo compilaba la demo).
+ * - `npm run build` (production) y `npm run dev:live` (live): Beds24.
+ * - `npm run dev`: demo con datos ficticios.
+ * Se puede forzar con VITE_DATA_SOURCE=demo|beds24 en el entorno.
+ */
+function dataSource(mode: string): 'beds24' | 'demo' {
+  const forced = viteEnv(mode, import.meta.dirname, 'VITE_').VITE_DATA_SOURCE || process.env.VITE_DATA_SOURCE;
+  if (forced === 'beds24' || forced === 'demo') return forced;
+  return mode === 'production' || mode === 'live' ? 'beds24' : 'demo';
+}
+
 // El PMS se compila como sitio estático dentro de /admin del sitio público.
 export default defineConfig(({ mode }) => ({
   base: '/admin/',
+  define: { 'import.meta.env.VITE_DATA_SOURCE': JSON.stringify(dataSource(mode)) },
   plugins: [react(), tailwindcss(), siteImages(), ...(mode === 'live' ? [localApi()] : [])],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   build: { outDir: '../admin', emptyOutDir: true, chunkSizeWarningLimit: 900 },

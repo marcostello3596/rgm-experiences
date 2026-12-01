@@ -5,7 +5,7 @@ El panel en producción usa Beds24 API V2 como fuente de verdad. Implementación
 ## Cómo está armado
 
 ```
-navegador (admin/)  ──►  /api/admin/session   contraseña → cookie HttpOnly firmada
+navegador (admin/)  ──►  /api/admin/session   PIN → cookie HttpOnly firmada
                     ──►  /api/admin/beds24    puente con lista de operaciones permitidas
                                 │
                                 ▼
@@ -43,7 +43,7 @@ navegador (admin/)  ──►  /api/admin/session   contraseña → cookie HttpO
 | Variable | Qué es |
 |---|---|
 | `BEDS24_REFRESH_TOKEN` | Refresh token de Beds24 (Settings → Account → API) |
-| `ADMIN_PASSWORD` | Contraseña del panel, 10 caracteres o más |
+| `ADMIN_PIN` | PIN del panel, exactamente 6 dígitos |
 | `SESSION_SECRET` | Opcional. Cambiarla cierra todas las sesiones |
 | `BEDS24_DEBUG` | Opcional. `1` registra cada pedido y su costo en los logs |
 
@@ -52,6 +52,6 @@ En local van en `../.env.local` (ignorado por git).
 ## Pendiente
 
 - Base de datos propia para lo que hoy queda en el navegador.
-- Usuarios individuales con roles (hoy: una contraseña compartida = administrador).
+- Usuarios individuales con roles (hoy: un PIN compartido = administrador).
 - Webhook de Beds24 para enterarse de reservas nuevas al instante (hoy: lectura cada 5 minutos).
 - Motor de reservas en el sitio (canal "Página web").
