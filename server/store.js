@@ -8,8 +8,17 @@
  */
 export const COLLECTIONS = ['experiences', 'experienceSales', 'expenses', 'tasks'];
 
-const url = () => (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
-const key = () => process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+// La integración de Vercel puede anteponer un prefijo a los nombres (ej. STORAGE_SUPABASE_URL): se aceptan todos.
+const env = (...suffixes) => {
+  for (const sfx of suffixes) if (process.env[sfx]) return process.env[sfx];
+  for (const sfx of suffixes) {
+    const k = Object.keys(process.env).find((name) => name.endsWith('_' + sfx) && process.env[name]);
+    if (k) return process.env[k];
+  }
+  return '';
+};
+const url = () => env('SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
+const key = () => env('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY');
 
 export const storeConfigured = () => Boolean(url() && key());
 
