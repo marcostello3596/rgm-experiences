@@ -95,7 +95,7 @@ window.RGM_APARTMENTS = [
   {
     slug: 'catamarca', name: 'Catamarca', zone: 'Ciudad de Mendoza', img: 'img/apts/catamarca/01.jpg', img2: 'img/apts/catamarca/02.jpg',
     coords: [-32.88978, -68.83743],
-    tag: { es: 'Para dos · A metros de la Av. San Martín · Cerca de la Peatonal', en: 'For two · Steps from Av. San Martín · Close to the pedestrian street', pt: 'Para dois · A metros da Av. San Martín · Perto do calçadão' },
+    tag: { es: 'Para dos · Cama matrimonial · Cerca de la Av. San Martín y la Peatonal', en: 'For two · Double bed · Close to Av. San Martín and the pedestrian street', pt: 'Para dois · Cama de casal · Perto da Av. San Martín e do calçadão' },
     bedrooms: 1, baths: 1, sleeps: 2, parking: false
   },
   {
