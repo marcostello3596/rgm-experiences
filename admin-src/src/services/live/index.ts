@@ -1,4 +1,4 @@
-import type { CalendarBlock, Channel, Dataset, Expense, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
+import type { CalendarBlock, Channel, Dataset, Expense, Experience, ExperienceSale, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
 import type { NewReservation, RateChange, ReservationPatch, Services } from '../contracts';
 import { addDays, eachDay, isValidDate, today as todayIn, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
@@ -14,6 +14,8 @@ import {
   NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
 import { local, logSync, saveLocal } from './local';
+import { loadStore, persist, resetStore, store } from './store';
+import { validateExperience, validateSale } from '@/domain/experiences';
 
 /**
  * IMPLEMENTACIÓN CON BEDS24.
@@ -146,19 +148,22 @@ function assemble(): Dataset {
     guests: [...guests.values()],
     reservations,
     payments,
-    expenses: L.expenses,
+    expenses: store.data.expenses,
     blocks,
     rates: ratesFrom(raw.calendar),
     seasons: [],
-    tasks: L.tasks,
+    tasks: store.data.tasks,
     conversations: conversationsFrom(raw.messages, bookingIndex),
     templates: L.templates,
     channels: channels(reservations),
     sync: syncStatus(),
     settings: L.settings,
+    experiences: store.data.experiences,
+    experienceSales: store.data.experienceSales,
   };
   syncCleaningTasks(ds, t);
-  L.tasks = ds.tasks;
+  store.data.tasks = ds.tasks;
+  void persist('tasks');
   saveLocal();
   return ds;
 }
@@ -184,6 +189,7 @@ function syncStatus(): SyncStatus[] {
 }
 
 async function ds(): Promise<Dataset> {
+  if (store.mode === 'unknown') { await loadStore(); current = null; }
   if (dirty.size) await refreshDirty();
   else if (!current) current = assemble();
   return current!;
@@ -219,13 +225,19 @@ export const liveServices: Services = {
     messagesAreReal: true,
     seasonalPricing: false,
     localPropertyFields: LOCAL_PROPERTY_FIELDS,
-    localModules: ['gastos', 'tareas', 'configuración', 'plantillas', 'notas y preferencias de huéspedes', 'fotos y comodidades'],
+    get localModules() {
+      return [...(store.mode === 'remote' ? [] : ['gastos', 'tareas', 'experiencias']), 'configuración', 'plantillas', 'notas y preferencias de huéspedes', 'fotos y comodidades'];
+    },
+    get storeNotice() {
+      if (store.mode === 'remote') return store.error ? `No se pudo guardar en la base de datos: ${store.error}` : null;
+      return 'Sin base de datos conectada: gastos, tareas y experiencias se guardan sólo en este navegador.';
+    },
     sourceName: 'Beds24',
   },
 
-  refresh: async () => { touch(...ALL); await refreshDirty(); },
+  refresh: async () => { touch(...ALL); await loadStore(true); await refreshDirty(); },
   /** Al cerrar sesión se borra la copia de los datos guardada en la pestaña. */
-  clearCache: () => { try { sessionStorage.removeItem(CACHE_KEY); } catch { /* nada */ } touch(...ALL); current = null; },
+  clearCache: () => { try { sessionStorage.removeItem(CACHE_KEY); } catch { /* nada */ } touch(...ALL); current = null; resetStore(); },
 
   snapshot: async () => clone(await ds()),
 
@@ -535,23 +547,65 @@ export const liveServices: Services = {
   },
 
   expenses: {
-    list: async () => clone(local().expenses),
+    list: async () => clone((await ds()).expenses),
     save: async (e) => {
       if (!(e.amount > 0)) throw new DomainError('El importe tiene que ser mayor a cero.');
       if (!isValidDate(e.date)) throw new DomainError('La fecha no es válida.');
       if (!e.description.trim()) throw new DomainError('Agregá una descripción.');
-      const L = local();
+      await ds();
       const exp: Expense = { ...e, id: e.id ?? uid('exp') };
-      const i = L.expenses.findIndex((x) => x.id === exp.id);
-      if (i >= 0) L.expenses[i] = exp; else L.expenses.push(exp);
-      saveLocal();
+      const list = store.data.expenses;
+      const i = list.findIndex((x) => x.id === exp.id);
+      if (i >= 0) list[i] = exp; else list.push(exp);
+      await persist('expenses');
       current = assemble();
       return clone(exp);
     },
     remove: async (id: ID) => {
-      const L = local();
-      L.expenses = L.expenses.filter((e) => e.id !== id);
-      saveLocal();
+      await ds();
+      store.data.expenses = store.data.expenses.filter((e) => e.id !== id);
+      await persist('expenses');
+      current = assemble();
+    },
+  },
+
+  experiences: {
+    list: async () => clone((await ds()).experiences),
+    save: async (e) => {
+      validateExperience(e);
+      await ds();
+      const exp: Experience = { ...e, name: e.name.trim(), id: e.id ?? uid('xp') };
+      const list = store.data.experiences;
+      const i = list.findIndex((x) => x.id === exp.id);
+      if (i >= 0) list[i] = exp; else list.push(exp);
+      await persist('experiences');
+      current = assemble();
+      return clone(exp);
+    },
+    remove: async (id: ID) => {
+      await ds();
+      if (store.data.experienceSales.some((s) => s.experienceId === id)) throw new DomainError('Esta experiencia tiene ventas cargadas: desactivala en lugar de borrarla.');
+      store.data.experiences = store.data.experiences.filter((e) => e.id !== id);
+      await persist('experiences');
+      current = assemble();
+    },
+    listSales: async () => clone((await ds()).experienceSales),
+    saveSale: async (s) => {
+      const d = await ds();
+      validateSale(s, d.reservations);
+      const list = store.data.experienceSales;
+      const prev = s.id ? list.find((x) => x.id === s.id) : undefined;
+      const sale: ExperienceSale = { ...s, id: s.id ?? uid('xs'), createdAt: prev?.createdAt ?? s.createdAt ?? new Date().toISOString() };
+      const i = list.findIndex((x) => x.id === sale.id);
+      if (i >= 0) list[i] = sale; else list.push(sale);
+      await persist('experienceSales');
+      current = assemble();
+      return clone(sale);
+    },
+    removeSale: async (id: ID) => {
+      await ds();
+      store.data.experienceSales = store.data.experienceSales.filter((s) => s.id !== id);
+      await persist('experienceSales');
       current = assemble();
     },
   },
@@ -562,22 +616,21 @@ export const liveServices: Services = {
       const d = await ds();
       if (!d.properties.some((p) => p.id === t.propertyId)) throw new DomainError('Elegí un departamento.');
       if (!isValidDate(t.date)) throw new DomainError('La fecha no es válida.');
-      const L = local();
       const task: Task = { ...t, id: t.id ?? uid('tsk') };
-      const i = L.tasks.findIndex((x) => x.id === task.id);
-      if (i >= 0) L.tasks[i] = task; else L.tasks.push(task);
-      saveLocal();
+      const list = store.data.tasks;
+      const i = list.findIndex((x) => x.id === task.id);
+      if (i >= 0) list[i] = task; else list.push(task);
+      await persist('tasks');
       current = assemble();
       return clone(task);
     },
     remove: async (id: ID) => {
       const d = await ds();
-      const L = local();
-      const t = L.tasks.find((x) => x.id === id);
+      const t = store.data.tasks.find((x) => x.id === id);
       const linked = t?.reservationId && d.reservations.some((r) => r.id === t.reservationId && isActive(r));
       if (t && linked) t.status = 'done';
-      else L.tasks = L.tasks.filter((x) => x.id !== id);
-      saveLocal();
+      else store.data.tasks = store.data.tasks.filter((x) => x.id !== id);
+      await persist('tasks');
       current = assemble();
     },
   },

@@ -1,6 +1,7 @@
 import type { Dataset } from '@/types';
 import { today } from '@/lib/dates';
-import { buildDataset } from './seed';
+import { buildDataset, demoExperienceSales } from './seed';
+import { seedCatalog } from '@/domain/experiences';
 
 /** "Base de datos" de la demo: un objeto en memoria que se guarda en localStorage. */
 
@@ -13,6 +14,12 @@ export function loadDb(): Dataset {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       cache = JSON.parse(raw) as Dataset;
+      // Demos guardadas antes de que existieran las experiencias.
+      if (!cache.experiences) {
+        cache.experiences = seedCatalog();
+        cache.experienceSales = demoExperienceSales(cache, today());
+        saveDb();
+      }
       return cache;
     }
   } catch {

@@ -1,5 +1,5 @@
 import type {
-  CalendarBlock, ChannelId, Channel, Conversation, Dataset, Expense, Guest, ID, ISODate, Message, MessageTemplate, Note, Payment, Property,
+  CalendarBlock, ChannelId, Channel, Conversation, Dataset, Expense, Experience, ExperienceSale, Guest, ID, ISODate, Message, MessageTemplate, Note, Payment, Property,
   Rate, Reservation, Season, Settings, SyncStatus, Task,
 } from '@/types';
 
@@ -91,6 +91,15 @@ export interface ExpenseProvider {
   remove(id: ID): Promise<void>;
 }
 
+export interface ExperienceProvider {
+  list(): Promise<Experience[]>;
+  save(experience: Omit<Experience, 'id'> & { id?: ID }): Promise<Experience>;
+  remove(id: ID): Promise<void>;
+  listSales(): Promise<ExperienceSale[]>;
+  saveSale(sale: Omit<ExperienceSale, 'id' | 'createdAt'> & { id?: ID; createdAt?: string }): Promise<ExperienceSale>;
+  removeSale(id: ID): Promise<void>;
+}
+
 export interface TaskProvider {
   list(): Promise<Task[]>;
   save(task: Omit<Task, 'id'> & { id?: ID }): Promise<Task>;
@@ -121,6 +130,8 @@ export interface ServicePolicy {
   localPropertyFields: (keyof Property)[];
   /** Módulos cuyos datos se guardan sólo en este navegador (texto para avisar en pantalla). */
   localModules: string[];
+  /** Dónde quedan guardados gastos, tareas y experiencias (texto para mostrar). null = base de datos compartida. */
+  storeNotice?: string | null;
   /** Nombre de la fuente de datos para mostrar ("Beds24", "Demostración"). */
   sourceName: string;
 }
@@ -142,6 +153,7 @@ export interface Services {
   messaging: MessagingProvider;
   expenses: ExpenseProvider;
   tasks: TaskProvider;
+  experiences: ExperienceProvider;
   channels: ChannelProvider;
   settings: SettingsProvider;
   /** Sólo demo: vuelve a generar los datos ficticios. */

@@ -1,26 +1,30 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, CalendarRange, ClipboardList, CreditCard, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
+import { Ban, CalendarRange, ClipboardList, Compass, CreditCard, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { useLookup } from '@/store/hooks';
 import { services } from '@/services';
 import { balanceOf, nights, paidOf, paymentStatusOf, totalOf } from '@/domain/reservations';
 import { fmtDate, fmtDateTime, weekdayShort } from '@/lib/dates';
 import { money, plural } from '@/lib/format';
-import { PAY_METHOD } from '@/lib/labels';
-import { Avatar, Button, Card, CardHeader, DL, EmptyState, IconButton, PageHeader, Tabs, Textarea } from '@/ui/primitives';
+import { EXP_STATUS, PAY_METHOD } from '@/lib/labels';
+import { Avatar, Badge, Button, Card, CardHeader, DL, EmptyState, IconButton, PageHeader, Tabs, Textarea } from '@/ui/primitives';
 import { confirm } from '@/ui/overlays';
 import { ChannelBadge, PayBadge, PropertyPhoto, StatusBadge } from '@/ui/domain';
 import { isLocked, LockedNotice, PriceBreakdown, useReservationActions } from '@/features/reservation-parts';
 import { useUI } from '@/features/ui-store';
+import { ExperienceSaleModal } from '@/features/ExperienceSaleModal';
+import { balanceOfSale, profitOf } from '@/domain/experiences';
+import type { ExperienceSale } from '@/types';
 
-type Tab = 'resumen' | 'huesped' | 'pagos' | 'historial' | 'notas';
+type Tab = 'resumen' | 'huesped' | 'pagos' | 'experiencias' | 'historial' | 'notas';
 
 export default function ReservationDetailPage() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') ?? 'resumen') as Tab;
-  const { reservations, payments, conversations, settings, session, run } = useStore();
+  const { reservations, payments, conversations, settings, session, run, experienceSales } = useStore();
+  const [xsale, setXsale] = useState<ExperienceSale | 'new' | null>(null);
   const look = useLookup();
   const { editReservation, openPayment } = useUI();
   const actions = useReservationActions();
@@ -32,6 +36,7 @@ export default function ReservationDetailPage() {
   const guest = look.guest(r.guestId);
   const property = look.property(r.propertyId);
   const mine = payments.filter((p) => p.reservationId === r.id).sort((a, b) => b.date.localeCompare(a.date));
+  const xs = experienceSales.filter((x) => x.reservationId === r.id).sort((a, b) => a.date.localeCompare(b.date));
   const balance = balanceOf(r, payments);
   const editable = r.status !== 'cancelled' && !isLocked(r);
   const payable = r.status !== 'cancelled';
@@ -70,7 +75,7 @@ export default function ReservationDetailPage() {
         className="mb-5"
         value={tab}
         onChange={(t) => setParams(t === 'resumen' ? {} : { tab: t }, { replace: true })}
-        tabs={[{ value: 'resumen', label: 'Resumen' }, { value: 'huesped', label: 'Huésped' }, { value: 'pagos', label: 'Pagos', count: mine.length }, { value: 'historial', label: 'Historial', count: r.history.length }, { value: 'notas', label: 'Notas', count: r.notes.length }]}
+        tabs={[{ value: 'resumen', label: 'Resumen' }, { value: 'huesped', label: 'Huésped' }, { value: 'pagos', label: 'Pagos', count: mine.length }, { value: 'experiencias', label: 'Experiencias', count: xs.length }, { value: 'historial', label: 'Historial', count: r.history.length }, { value: 'notas', label: 'Notas', count: r.notes.length }]}
       />
 
       {tab === 'resumen' && (
@@ -140,6 +145,24 @@ export default function ReservationDetailPage() {
           </Card>
         </div>
       )}
+
+      {tab === 'experiencias' && (
+        <Card padded={false}>
+          <CardHeader title="Experiencias de esta reserva" hint="Excursiones y servicios vendidos al huésped. Suman a los ingresos del mes de cada salida." className="mb-0 px-5 pt-5" action={<Button size="sm" icon={Plus} onClick={() => setXsale('new')}>Agregar experiencia</Button>} />
+          {xs.length === 0 ? <EmptyState icon={Compass} title="Sin experiencias" description="Registrá bodegas, excursiones o traslados que le vendiste a este huésped." /> : (
+            <ul className="mt-3 divide-y divide-line border-t border-line">
+              {xs.map((x) => (
+                <li key={x.id} className="flex cursor-pointer items-center gap-3 px-5 py-3 text-sm hover:bg-black/[0.02]" onClick={() => setXsale(x)}>
+                  <span className="min-w-0 flex-1"><span className="block font-medium text-ink">{x.label}</span><span className="block truncate text-xs text-muted">{fmtDate(x.date)} · {x.quantity} × {money(x.unitPrice, x.currency)} · ganancia {money(profitOf(x), x.currency)}{balanceOfSale(x) > 0.005 ? ` · falta cobrar ${money(balanceOfSale(x), x.currency)}` : ''}</span></span>
+                  <Badge tone={EXP_STATUS[x.status].tone} dot>{EXP_STATUS[x.status].label}</Badge>
+                  <span className="w-24 text-right font-medium text-ink tnum">{money(x.total, x.currency)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+      {xsale && <ExperienceSaleModal sale={xsale === 'new' ? null : xsale} reservationId={r.id} onClose={() => setXsale(null)} />}
 
       {tab === 'pagos' && (
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">

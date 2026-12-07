@@ -18,7 +18,8 @@ export async function fetchAll(s: Services = services): Promise<Dataset> {
     s.properties.list(), s.guests.list(), s.reservations.list(), s.payments.list(), s.expenses.list(), s.availability.listBlocks(), s.pricing.listRates(),
     s.pricing.listSeasons(), s.tasks.list(), s.messaging.listConversations(), s.messaging.listTemplates(), s.channels.list(), s.channels.syncStatus(), s.settings.get(),
   ]);
-  return { properties, guests, reservations, payments, expenses, blocks, rates, seasons, tasks, conversations, templates, channels, sync, settings };
+  const [experiences, experienceSales] = await Promise.all([s.experiences.list(), s.experiences.listSales()]);
+  return { properties, guests, reservations, payments, expenses, blocks, rates, seasons, tasks, conversations, templates, channels, sync, settings, experiences, experienceSales };
 }
 
 export type { Services } from './contracts';

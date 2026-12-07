@@ -38,6 +38,7 @@ interface State extends Dataset {
 const EMPTY: Dataset = {
   properties: [], guests: [], reservations: [], payments: [], expenses: [], blocks: [], rates: [], seasons: [], tasks: [], conversations: [], templates: [], channels: [], sync: [],
   settings: DEFAULT_SETTINGS as Settings,
+  experiences: [], experienceSales: [],
 };
 
 let toastId = 0;

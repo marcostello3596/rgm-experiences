@@ -167,6 +167,60 @@ export interface Expense {
   paid: boolean;
 }
 
+/* ---------- Experiencias (excursiones, actividades y servicios que se venden aparte del alojamiento) ---------- */
+
+export type ExperienceCategory = 'wine' | 'mountain' | 'adventure' | 'service';
+export const EXPERIENCE_CATEGORIES: ExperienceCategory[] = ['wine', 'mountain', 'adventure', 'service'];
+/** Cómo se cobra: por persona, por grupo/salida (traslados) o por día (autos). */
+export type ExperienceUnit = 'person' | 'group' | 'day';
+
+/** Variante con precio propio (ej.: Cacheuta con entrada, con almuerzo o día de hotel). */
+export interface ExperienceOption { id: ID; name: string; price: number }
+
+/** Producto del catálogo. El precio es de lista; en cada venta se puede ajustar. 0 = a convenir. */
+export interface Experience {
+  id: ID;
+  name: string;
+  category: ExperienceCategory;
+  description: string;
+  unit: ExperienceUnit;
+  currency: Currency;
+  price: number;
+  options: ExperienceOption[];
+  active: boolean;
+}
+
+/** Pendiente = todavía no confirmada (no suma ingresos). Confirmada y Realizada suman. */
+export type ExperienceSaleStatus = 'pending' | 'confirmed' | 'done' | 'cancelled';
+
+export interface ExperienceSale {
+  id: ID;
+  experienceId: ID;
+  optionId: ID | null;
+  /** Nombre de la experiencia (y variante) al momento de la venta, por si después cambia el catálogo. */
+  label: string;
+  /** Fecha de la salida. Define en qué mes cuenta el ingreso. */
+  date: ISODate;
+  /** Personas, salidas o días, según la unidad. */
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  currency: Currency;
+  /** Lo que costó esta venta (bodega, guía, chofer, entradas…). La ganancia es total − costo. */
+  cost: number;
+  status: ExperienceSaleStatus;
+  /** Venta a un huésped: reserva de alojamiento vinculada. */
+  reservationId: ID | null;
+  /** Venta a alguien que no se aloja con nosotros. */
+  customerName: string;
+  customerPhone: string;
+  /** Cuánto se cobró hasta ahora. */
+  paid: number;
+  paymentMethod: PaymentMethod;
+  notes: string;
+  createdAt: ISODateTime;
+}
+
 export type BlockType = 'maintenance' | 'owner' | 'other';
 
 export interface CalendarBlock {
@@ -313,4 +367,6 @@ export interface Dataset {
   channels: Channel[];
   sync: SyncStatus[];
   settings: Settings;
+  experiences: Experience[];
+  experienceSales: ExperienceSale[];
 }

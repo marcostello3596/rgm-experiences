@@ -1,11 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { AlertCircle, CircleDollarSign, Download, HandCoins, Info, Pencil, Plus, Receipt, Scale, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { AlertCircle, CircleDollarSign, Compass, Download, HandCoins, Info, Pencil, Plus, Receipt, Scale, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import type { Currency, Expense, ExpenseCategory } from '@/types';
 import { CURRENCIES, EXPENSE_CATEGORIES } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { byChannel, byProperty, expenseMetrics, lastMonths, monthlySeries, pendingPayments, rangeMetrics } from '@/domain/metrics';
+import { experienceMetrics } from '@/domain/experiences';
 import { fmtView, toView, viewCaption } from '@/domain/money';
 import { fmtDate, fmtMonthShort } from '@/lib/dates';
 import { money, plural, SYMBOL } from '@/lib/format';
@@ -18,7 +19,7 @@ import { confirm, Modal } from '@/ui/overlays';
 import { PeriodPicker, presetRange, type PeriodValue } from '@/ui/domain';
 
 export default function FinancePage() {
-  const { expenses, payments, reservations, propertyFilter, settings, run } = useStore();
+  const { expenses, payments, reservations, propertyFilter, settings, run, experiences, experienceSales } = useStore();
   const src = useMetricsSource();
   const look = useLookup();
   const today = useToday();
@@ -35,11 +36,16 @@ export default function FinancePage() {
   const ex = useMemo(() => expenseMetrics(src, filter, view), [src, filter, view]);
   const owed = useMemo(() => pendingPayments(src, { propertyId: propertyFilter }, view), [src, propertyFilter, view]);
   const months = useMemo(() => lastMonths(today, 6), [today]);
-  const series = useMemo(() => monthlySeries(src, months, { propertyId: propertyFilter }, view).map((s, i) => ({ ...s, expenses: expenseMetrics(src, { range: months[i].range, propertyId: propertyFilter }, view).total })), [src, months, propertyFilter, view]);
+  const xsrc = useMemo(() => ({ experiences, experienceSales, reservations }), [experiences, experienceSales, reservations]);
+  const xm = useMemo(() => experienceMetrics(xsrc, filter, view), [xsrc, filter, view]);
+  const series = useMemo(() => monthlySeries(src, months, { propertyId: propertyFilter }, view).map((s, i) => {
+    const x = experienceMetrics(xsrc, { range: months[i].range, propertyId: propertyFilter }, view);
+    return { ...s, xpRevenue: x.revenue, xpProfit: x.profit, expenses: expenseMetrics(src, { range: months[i].range, propertyId: propertyFilter }, view).total };
+  }), [src, xsrc, months, propertyFilter, view]);
   const channels = useMemo(() => byChannel(src, filter, view), [src, filter, view]);
   const profit = useMemo(() => byProperty(src, filter, view).filter((p) => p.property.active).map((p) => ({ name: p.property.internalName, value: p.net - expenseMetrics(src, { range: period.range, propertyId: p.property.id }, view).total })).sort((a, b) => b.value - a.value), [src, filter, view, period.range]);
   const fmt = (v: number) => fmtView(v, view);
-  const result = m.net - ex.total;
+  const result = m.net + xm.profit - ex.total;
 
   const rows = useMemo(() => expenses.filter((e) => e.date >= period.range.start && e.date < period.range.end && (propertyFilter === 'all' || e.propertyId === propertyFilter) && (cat === 'all' || e.category === cat) && (paid === 'all' || (paid === 'paid') === e.paid)), [expenses, period.range, propertyFilter, cat, paid]);
 
@@ -62,8 +68,13 @@ export default function FinancePage() {
       const r = reservations.find((x) => x.id === p.reservationId);
       return { date: p.date, row: [fmtDate(p.date), 'Cobro', `${r?.code ?? ''} ${r ? look.guestName(r.guestId) : ''}`.trim(), r ? look.propertyName(r.propertyId) : '', PAY_METHOD[p.method], p.currency, p.amount, 'Cobrado'] as (string | number)[] };
     }).filter((x) => propertyFilter === 'all' || x.row[3] === look.propertyName(propertyFilter));
+    const xp = experienceSales.filter((x) => inRange(x.date) && x.paid > 0 && x.status !== 'cancelled').map((x) => {
+      const r = x.reservationId ? reservations.find((y) => y.id === x.reservationId) : undefined;
+      return { date: x.date, row: [fmtDate(x.date), 'Experiencia', `${x.label} · ${r ? `${r.code} ${look.guestName(r.guestId)}` : x.customerName}`, r ? look.propertyName(r.propertyId) : '', PAY_METHOD[x.paymentMethod], x.currency, x.paid, x.paid >= x.total ? 'Cobrado' : 'Cobro parcial'] as (string | number)[] };
+    }).filter((x) => propertyFilter === 'all' || x.row[3] === look.propertyName(propertyFilter));
+    const xpCost = experienceSales.filter((x) => inRange(x.date) && x.cost > 0 && (x.status === 'confirmed' || x.status === 'done')).map((x) => ({ date: x.date, row: [fmtDate(x.date), 'Costo experiencia', x.label, '', 'Costo', x.currency, -x.cost, ''] as (string | number)[] }));
     const out = rows.map((e) => ({ date: e.date, row: [fmtDate(e.date), 'Gasto', e.description, look.propertyName(e.propertyId), EXPENSE_CAT[e.category].label, e.currency, -e.amount, e.paid ? 'Pagado' : 'Pendiente'] as (string | number)[] }));
-    downloadCSV('movimientos.csv', ['Fecha', 'Tipo', 'Concepto', 'Departamento', 'Categoría / medio', 'Moneda', 'Importe', 'Estado'], [...income, ...out].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.row));
+    downloadCSV('movimientos.csv', ['Fecha', 'Tipo', 'Concepto', 'Departamento', 'Categoría / medio', 'Moneda', 'Importe', 'Estado'], [...income, ...xp, ...(propertyFilter === 'all' ? xpCost : []), ...out].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.row));
   };
 
   return (
@@ -74,13 +85,15 @@ export default function FinancePage() {
         actions={<><Segmented value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} /><PeriodPicker value={period} onChange={setPeriod} today={today} presets={['this_month', 'last_month', 'last_30', 'last_90', 'year', 'last_12']} /><Button icon={Download} onClick={exportCSV}>Exportar movimientos</Button><Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Registrar gasto</Button></>}
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-        <Kpi label="Ingresos brutos" value={fmt(m.gross)} icon={CircleDollarSign} hint="Reservas confirmadas y finalizadas" />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Ingresos totales" value={fmt(m.gross + xm.revenue)} icon={CircleDollarSign} hint="Alojamiento + experiencias" />
+        <Kpi label="Alojamiento (brutos)" value={fmt(m.gross)} icon={Wallet} hint="Reservas confirmadas y finalizadas" />
+        <Kpi label="Experiencias" value={fmt(xm.revenue)} icon={Compass} hint={`Ganancia ${fmt(xm.profit)} · costos ${fmt(xm.cost)}`} to="/experiencias" />
         <Kpi label="Comisiones de canales" value={fmt(m.fees)} icon={HandCoins} hint={services.mode === 'live' ? 'Según cada reserva en Beds24' : 'Valores ficticios de la demo'} />
-        <Kpi label="Netos antes de gastos" value={fmt(m.net)} icon={Wallet} hint="Brutos − comisiones" />
         <Kpi label="Gastos operativos" value={fmt(ex.total)} icon={TrendingDown} hint={ex.unpaid > 0 ? `${fmt(ex.unpaid)} sin pagar` : 'Todos pagados'} />
-        <Kpi label="Resultado operativo" value={fmt(result)} icon={result >= 0 ? TrendingUp : TrendingDown} tone={result >= 0 ? 'green' : 'red'} hint="Netos − gastos" />
+        <Kpi label="Resultado operativo" value={fmt(result)} icon={result >= 0 ? TrendingUp : TrendingDown} tone={result >= 0 ? 'green' : 'red'} hint="Alojamiento neto + ganancia de experiencias − gastos" />
         <Kpi label="Pagos pendientes" value={fmt(owed.amount)} icon={Scale} tone={owed.count ? 'amber' : undefined} hint={plural(owed.count, 'reserva por cobrar', 'reservas por cobrar')} to="/reservas?pago=pendiente" />
+        <Kpi label="Experiencias por cobrar" value={fmt(xm.receivable)} icon={Receipt} tone={xm.receivable > 0.005 ? 'amber' : undefined} hint="Saldo de ventas del período" to="/experiencias" />
       </div>
       {(m.excludedByCurrency > 0 || ex.excludedByCurrency > 0) && (
         <Notice tone="blue" icon={Info} className="mb-4">Quedaron afuera {plural(m.excludedByCurrency, 'reserva', 'reservas')} y {plural(ex.excludedByCurrency, 'gasto', 'gastos')} en {currency === 'USD' ? 'ARS' : 'USD'}: no se suman monedas distintas sin conversión. Mirá la otra moneda con el selector o activá la conversión acá abajo.</Notice>
@@ -89,7 +102,7 @@ export default function FinancePage() {
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader title="Ingresos por mes" hint={`Últimos 6 meses · ${currency}`} />
-          <BarsChart data={series.map((s) => ({ label: fmtMonthShort(s.key), net: Math.round(s.net), expenses: Math.round(s.expenses), result: Math.round(s.net - s.expenses) }))} series={[{ key: 'net', label: 'Ingresos netos', color: '#3d1a22' }, { key: 'expenses', label: 'Gastos', color: '#c9a37a' }, { key: 'result', label: 'Resultado', color: '#2e9e6b' }]} format={fmt} />
+          <BarsChart data={series.map((s) => ({ label: fmtMonthShort(s.key), net: Math.round(s.net), xp: Math.round(s.xpRevenue), expenses: Math.round(s.expenses), result: Math.round(s.net + s.xpProfit - s.expenses) }))} series={[{ key: 'net', label: 'Alojamiento neto', color: '#3d1a22' }, { key: 'xp', label: 'Experiencias', color: '#2f6fd6' }, { key: 'expenses', label: 'Gastos', color: '#c9a37a' }, { key: 'result', label: 'Resultado', color: '#2e9e6b' }]} format={fmt} />
         </Card>
         <Card>
           <CardHeader title="Gastos por categoría" hint="En el período elegido" />
@@ -117,7 +130,7 @@ export default function FinancePage() {
       </Card>
 
       <Card padded={false}>
-        <CardHeader className="mb-0 flex-wrap px-5 pt-5 pb-4" title="Registro de gastos" hint={`${plural(rows.length, 'gasto', 'gastos')} en el período · ${services.mode === 'live' ? 'se guardan en este navegador · ' : ''}no genera comprobantes fiscales`}
+        <CardHeader className="mb-0 flex-wrap px-5 pt-5 pb-4" title="Registro de gastos" hint={`${plural(rows.length, 'gasto', 'gastos')} en el período · ${services.policy.storeNotice ? 'se guardan en este navegador · ' : ''}no genera comprobantes fiscales`}
           action={<>
             <Select aria-label="Categoría" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} className="h-8 w-44 text-[13px]"><option value="all">Todas las categorías</option>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{EXPENSE_CAT[c].label}</option>)}</Select>
             <Select aria-label="Estado" value={paid} onChange={(e) => setPaid(e.target.value as typeof paid)} className="h-8 w-32 text-[13px]"><option value="all">Todos</option><option value="paid">Pagados</option><option value="unpaid">Pendientes</option></Select>

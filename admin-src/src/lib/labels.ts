@@ -1,4 +1,4 @@
-import type { BlockType, ChannelId, ChannelStatus, ExpenseCategory, PaymentMethod, PaymentStatus, ReservationStatus, TaskPriority, TaskStatus, TaskType, UserRole } from '@/types';
+import type { BlockType, ChannelId, ChannelStatus, ExpenseCategory, ExperienceCategory, ExperienceSaleStatus, ExperienceUnit, PaymentMethod, PaymentStatus, ReservationStatus, TaskPriority, TaskStatus, TaskType, UserRole } from '@/types';
 
 /** Textos y colores compartidos por todas las pantallas. */
 
@@ -22,6 +22,23 @@ export const PAY_STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = 
   unpaid: { label: 'Sin pagar', tone: 'red' },
 };
 export const PAY_METHOD: Record<PaymentMethod, string> = { transfer: 'Transferencia', cash: 'Efectivo', card: 'Tarjeta', channel: 'Cobrado por el canal', other: 'Otro' };
+export const EXP_CAT: Record<ExperienceCategory, { label: string; color: string }> = {
+  wine: { label: 'Bodegas', color: '#3d1a22' },
+  mountain: { label: 'Montaña y termas', color: '#2f6fd6' },
+  adventure: { label: 'Aventura', color: '#2e9e6b' },
+  service: { label: 'Servicios', color: '#8d6b41' },
+};
+export const EXP_STATUS: Record<ExperienceSaleStatus, { label: string; tone: Tone }> = {
+  pending: { label: 'Pendiente', tone: 'amber' },
+  confirmed: { label: 'Confirmada', tone: 'green' },
+  done: { label: 'Realizada', tone: 'gray' },
+  cancelled: { label: 'Cancelada', tone: 'red' },
+};
+export const EXP_UNIT: Record<ExperienceUnit, { label: string; per: string; qty: string }> = {
+  person: { label: 'Por persona', per: 'por persona', qty: 'Personas' },
+  group: { label: 'Por salida o grupo', per: 'por salida', qty: 'Salidas' },
+  day: { label: 'Por día', per: 'por día', qty: 'Días' },
+};
 export const EXPENSE_CAT: Record<ExpenseCategory, { label: string; color: string }> = {
   cleaning: { label: 'Limpieza', color: '#3d1a22' },
   laundry: { label: 'Lavandería', color: '#8d6b41' },

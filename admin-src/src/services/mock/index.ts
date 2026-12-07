@@ -1,4 +1,4 @@
-import type { CalendarBlock, Dataset, Expense, Guest, HistoryEntry, ID, MessageTemplate, Note, Payment, Property, Reservation, Season, Task } from '@/types';
+import type { CalendarBlock, Dataset, Expense, Experience, ExperienceSale, Guest, HistoryEntry, ID, MessageTemplate, Note, Payment, Property, Reservation, Season, Task } from '@/types';
 import type { NewReservation, RateChange, ReservationPatch, Services } from '../contracts';
 import { eachDay, fmtDate, isValidDate, today, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
@@ -7,6 +7,7 @@ import { validateBlock, validateStay } from '@/domain/validation';
 import { money } from '@/lib/format';
 import { delay, loadDb, resetDb, saveDb } from './db';
 import { syncCleaningTasks } from '@/domain/tasks';
+import { validateExperience, validateSale } from '@/domain/experiences';
 
 /**
  * IMPLEMENTACIÓN SIMULADA de los servicios. Todo vive en el navegador (localStorage).
@@ -269,6 +270,34 @@ export const mockServices: Services = {
         return exp;
       }),
     remove: (id: ID) => commit((ds) => { ds.expenses = ds.expenses.filter((e) => e.id !== id); }),
+  },
+
+  experiences: {
+    list: () => read((ds) => ds.experiences),
+    save: (e) =>
+      commit((ds) => {
+        validateExperience(e);
+        const exp: Experience = { ...e, name: e.name.trim(), id: e.id ?? uid('xp') };
+        const i = ds.experiences.findIndex((x) => x.id === exp.id);
+        if (i >= 0) ds.experiences[i] = exp; else ds.experiences.push(exp);
+        return exp;
+      }),
+    remove: (id: ID) =>
+      commit((ds) => {
+        if (ds.experienceSales.some((s) => s.experienceId === id)) throw new DomainError('Esta experiencia tiene ventas cargadas: desactivala en lugar de borrarla.');
+        ds.experiences = ds.experiences.filter((e) => e.id !== id);
+      }),
+    listSales: () => read((ds) => ds.experienceSales),
+    saveSale: (s) =>
+      commit((ds) => {
+        validateSale(s, ds.reservations);
+        const prev = s.id ? ds.experienceSales.find((x) => x.id === s.id) : undefined;
+        const sale: ExperienceSale = { ...s, id: s.id ?? uid('xs'), createdAt: prev?.createdAt ?? s.createdAt ?? now() };
+        const i = ds.experienceSales.findIndex((x) => x.id === sale.id);
+        if (i >= 0) ds.experienceSales[i] = sale; else ds.experienceSales.push(sale);
+        return sale;
+      }),
+    removeSale: (id: ID) => commit((ds) => { ds.experienceSales = ds.experienceSales.filter((s) => s.id !== id); }),
   },
 
   tasks: {

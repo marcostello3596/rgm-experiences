@@ -1,7 +1,8 @@
 import type {
   CalendarBlock, ChannelId, Conversation, Currency, Dataset, Expense, Guest, ISODate, Message, Payment, Property, Rate, Reservation,
-  ReservationStatus, Season, Settings, Task,
+  ReservationStatus, Season, Settings, Task, ExperienceSale,
 } from '@/types';
+import { seedCatalog } from '@/domain/experiences';
 import { addDays, addMonths, startOfMonth, weekday } from '@/lib/dates';
 import { findConflict, totalOf } from '@/domain/reservations';
 import { indexRates, quoteStay } from '@/domain/pricing';
@@ -340,7 +341,39 @@ export function buildDataset(today: ISODate): Dataset {
       { channelId: 'booking', state: 'never', log: [], errors: [] },
     ],
     settings,
+    experiences: seedCatalog(),
+    experienceSales: [],
   };
+  ds.experienceSales = demoExperienceSales(ds, today);
   syncCleaningTasks(ds, today, true);
   return ds;
+}
+
+/** Ventas de experiencias ficticias alrededor de hoy: la mitad a huéspedes, el resto a clientes externos. */
+export function demoExperienceSales(ds: Dataset, today: ISODate): ExperienceSale[] {
+  const rand = rng(20261207);
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rand() * arr.length)];
+  const catalog = ds.experiences.filter((e) => e.price > 0);
+  const active = ds.reservations.filter((r) => r.status !== 'cancelled');
+  const names = ['Lucía Fernández', 'Martín Gómez', 'Sofía Ruiz', 'Tomás Herrera', 'Camila Díaz', 'Joaquín Pérez', 'Valentina López'];
+  const COST = { wine: 0.62, mountain: 0.55, adventure: 0.7, service: 0.5 } as const;
+  const out: ExperienceSale[] = [];
+  for (let i = 0; i < 34; i++) {
+    const e = pick(catalog);
+    const opt = e.options.length ? pick(e.options) : null;
+    const unit = opt?.price ?? e.price;
+    const quantity = e.unit === 'person' ? 1 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 3);
+    const date = addDays(today, Math.floor(rand() * 150) - 110);
+    const res = rand() < 0.5 ? active.find((r) => r.checkIn <= date && r.checkOut > date) : undefined;
+    const total = unit * quantity;
+    const status: ExperienceSale['status'] = date < today ? (rand() < 0.08 ? 'cancelled' : 'done') : rand() < 0.3 ? 'pending' : 'confirmed';
+    const paid = status === 'done' ? total : status === 'confirmed' ? (rand() < 0.5 ? total : Math.round(total * 0.3)) : 0;
+    out.push({
+      id: `xs_demo_${i + 1}`, experienceId: e.id, optionId: opt?.id ?? null, label: opt ? `${e.name} · ${opt.name}` : e.name,
+      date, quantity, unitPrice: unit, total, currency: 'USD', cost: Math.round(total * (COST[e.category] + rand() * 0.1)),
+      status, reservationId: res?.id ?? null, customerName: res ? '' : pick(names), customerPhone: res ? '' : `+54 9 261 555-${1000 + Math.floor(rand() * 8999)}`,
+      paid, paymentMethod: pick(['transfer', 'cash', 'transfer', 'card'] as const), notes: '', createdAt: `${addDays(date, -7)}T12:00:00.000Z`,
+    });
+  }
+  return out;
 }

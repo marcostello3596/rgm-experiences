@@ -1,4 +1,4 @@
-import type { Expense, Guest, ID, MessageTemplate, Settings, SyncLogEntry, Task } from '@/types';
+import type { Expense, Experience, ExperienceSale, Guest, ID, MessageTemplate, Settings, SyncLogEntry, Task } from '@/types';
 import { DEFAULT_SETTINGS } from '@/services/mock/seed';
 import type { PropertyProfile } from './mapping';
 
@@ -12,6 +12,9 @@ export interface LocalState {
   version: 1;
   expenses: Expense[];
   tasks: Task[];
+  /** Copia local de la base de datos propia (o los datos, si no hay base de datos). */
+  experiences?: Experience[];
+  experienceSales?: ExperienceSale[];
   settings: Settings;
   templates: MessageTemplate[];
   propertyProfiles: Record<ID, PropertyProfile>;

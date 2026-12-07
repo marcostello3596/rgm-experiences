@@ -44,6 +44,7 @@ navegador (admin/)  ──►  /api/admin/session   PIN → cookie HttpOnly firm
 |---|---|
 | `BEDS24_REFRESH_TOKEN` | Refresh token de Beds24 (Settings → Account → API) |
 | `ADMIN_PIN` | PIN del panel, exactamente 6 dígitos |
+| `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` | Base de datos propia (experiencias, ventas, gastos y tareas). Las carga sola la integración de Supabase en Vercel. La tabla se crea con `supabase/pms_docs.sql`. Sin estas variables esos datos quedan en el navegador. |
 | `SESSION_SECRET` | Opcional. Cambiarla cierra todas las sesiones |
 | `BEDS24_DEBUG` | Opcional. `1` registra cada pedido y su costo en los logs |
 
