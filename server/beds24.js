@@ -17,15 +17,22 @@ export class Beds24Error extends Error {
   }
 }
 
+/** El token tal como quedó en Vercel, sin espacios, saltos de línea, comillas ni "BEDS24_REFRESH_TOKEN=" pegados por error. */
+const refreshToken = () => String(process.env.BEDS24_REFRESH_TOKEN || '').replace(/^\s*BEDS24_REFRESH_TOKEN\s*=\s*/, '').replace(/["'\s]/g, '');
+
 async function accessToken(force = false) {
   if (!force && cached && cached.exp > Date.now() + 60_000) return cached.token;
-  const res = await fetch(`${BASE}/authentication/token`, { headers: { refreshToken: process.env.BEDS24_REFRESH_TOKEN || '', accept: 'application/json' } });
+  const res = await fetch(`${BASE}/authentication/token`, { headers: { refreshToken: refreshToken(), accept: 'application/json' } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.token) {
     cached = null;
-    throw new Beds24Error('Beds24 rechazó la credencial. Revisá BEDS24_REFRESH_TOKEN en las variables de entorno.', 502, { code: body.code, error: body.error });
+    const detail = [body.code, body.error || body.message].filter(Boolean).join(' · ') || `HTTP ${res.status}`;
+    console.error('[beds24] token', res.status, detail);
+    if (res.status === 429) throw new Beds24Error('Beds24 está limitando los pedidos. Esperá un par de minutos y tocá Reintentar.', 429, { code: body.code });
+    if (res.status >= 500) throw new Beds24Error(`Beds24 no responde en este momento (${detail}). Probá de nuevo en unos minutos.`, 502, { code: body.code });
+    throw new Beds24Error(`Beds24 rechazó la credencial (${detail}). Revisá BEDS24_REFRESH_TOKEN en las variables de entorno.`, 502, { code: body.code, error: body.error });
   }
-  if (body.refreshToken && body.refreshToken !== process.env.BEDS24_REFRESH_TOKEN) {
+  if (body.refreshToken && body.refreshToken !== refreshToken()) {
     console.warn('[beds24] Beds24 devolvió un refresh token nuevo: actualizá BEDS24_REFRESH_TOKEN.');
   }
   cached = { token: body.token, exp: Date.now() + (Number(body.expiresIn) || 3600) * 1000 };
