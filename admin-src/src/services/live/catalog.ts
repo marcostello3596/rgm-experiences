@@ -343,8 +343,18 @@ export const CATALOG: CatalogEntry[] = [
       "Ropa blanca"
     ],
     "basePrice": 0
-  }
+  },
+  { slug: 'pedro-molina', names: ['Pedro Molina', 'Pedro Molina 367'], publicName: 'Apartamento Pedro Molina', bedrooms: 1, beds: 2, bathrooms: 1,
+    photos: gal('pedro-molina', 10), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 },
+  { slug: 'catamarca', names: ['Catamarca', 'Catamarca 83'], publicName: 'Apartamento Catamarca', bedrooms: 1, beds: 1, bathrooms: 1,
+    photos: gal('catamarca', 9), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 },
+  { slug: 'pasaje-san-martin-clasico', names: ['Pasaje San Martín · Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1'], publicName: 'Apartamento Pasaje San Martín · Clásico', bedrooms: 2, beds: 2, bathrooms: 1,
+    photos: gal('pasaje-san-martin-clasico', 16), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Cafetera', 'TV', 'Ropa blanca'], basePrice: 0 },
+  { slug: 'pasaje-san-martin-comic', names: ['Pasaje San Martín · Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2'], publicName: 'Apartamento Pasaje San Martín · Cómic', bedrooms: 1, beds: 1, bathrooms: 1,
+    photos: gal('pasaje-san-martin-comic', 18), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 }
 ];
+
+function gal(slug: string, n: number): string[] { return Array.from({ length: n }, (_, i) => `/img/apts/${slug}/${String(i + 1).padStart(2, '0')}.jpg`); }
 
 const norm = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
