@@ -172,6 +172,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!current) { setError('Escribí tu contraseña actual.'); return; }
     if (next.length < 8) { setError('La contraseña nueva tiene que tener al menos 8 caracteres.'); return; }
     if (next !== repeat) { setError('Las contraseñas nuevas no coinciden.'); return; }
     setBusy(true);
@@ -188,10 +189,10 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   };
   return (
     <Modal open onClose={onClose} size="sm" title="Cambiar contraseña" footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="pwd-form" loading={busy}>Guardar</Button></>}>
-      <form id="pwd-form" onSubmit={submit} className="space-y-4">
-        <Field label="Contraseña actual"><Input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" autoFocus required /></Field>
-        <Field label="Contraseña nueva" hint="Al menos 8 caracteres."><Input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required /></Field>
-        <Field label="Repetí la nueva"><Input type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} autoComplete="new-password" required /></Field>
+      <form id="pwd-form" noValidate onSubmit={submit} className="space-y-4">
+        <Field label="Contraseña actual"><Input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" autoFocus /></Field>
+        <Field label="Contraseña nueva" hint="Al menos 8 caracteres."><Input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="Repetí la nueva"><Input type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} autoComplete="new-password" /></Field>
         {error && <Notice tone="red" icon={AlertCircle}>{error}</Notice>}
       </form>
     </Modal>
