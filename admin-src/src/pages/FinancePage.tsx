@@ -3,7 +3,7 @@ import { AlertCircle, CircleDollarSign, Compass, Download, HandCoins, Info, Penc
 import type { Currency, Expense, ExpenseCategory } from '@/types';
 import { CURRENCIES, EXPENSE_CATEGORIES } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
+import { useAccess, useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { byChannel, byProperty, expenseMetrics, lastMonths, monthlySeries, pendingPayments, rangeMetrics } from '@/domain/metrics';
 import { experienceMetrics } from '@/domain/experiences';
@@ -30,6 +30,8 @@ export default function FinancePage() {
   const [cat, setCat] = useState<ExpenseCategory | 'all'>('all');
   const [paid, setPaid] = useState<'all' | 'paid' | 'unpaid'>('all');
   const [rate, setRate] = useState<number | ''>(settings.currency.demoRate);
+  // Socios: ingresos de sus departamentos y los gastos cargados a ellos, sin experiencias y sin editar.
+  const { partner, canEdit } = useAccess();
 
   const filter = useMemo(() => ({ range: period.range, propertyId: propertyFilter }), [period.range, propertyFilter]);
   const m = useMemo(() => rangeMetrics(src, filter, view), [src, filter, view]);
@@ -58,7 +60,7 @@ export default function FinancePage() {
     { key: 'cat', header: 'Categoría', cell: (e) => <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: EXPENSE_CAT[e.category].color }} />{EXPENSE_CAT[e.category].label}</span>, sort: (e) => e.category },
     { key: 'prop', header: 'Departamento', cell: (e) => look.propertyName(e.propertyId), sort: (e) => look.propertyName(e.propertyId) },
     { key: 'amount', header: 'Importe', align: 'right', cell: (e) => <span className="font-medium text-ink tnum">{money(e.amount, e.currency)}</span>, sort: (e) => toView(e.amount, e.currency, { ...view, convert: true }) ?? e.amount },
-    { key: 'paid', header: 'Estado', cell: (e) => <button type="button" data-tip="Cambiar estado" onClick={(ev) => { ev.stopPropagation(); void run(() => services.expenses.save({ ...e, paid: !e.paid })); }}><Badge tone={e.paid ? 'green' : 'amber'}>{e.paid ? 'Pagado' : 'Pendiente'}</Badge></button>, sort: (e) => (e.paid ? 1 : 0) },
+    { key: 'paid', header: 'Estado', cell: (e) => (canEdit ? <button type="button" data-tip="Cambiar estado" onClick={(ev) => { ev.stopPropagation(); void run(() => services.expenses.save({ ...e, paid: !e.paid })); }}><Badge tone={e.paid ? 'green' : 'amber'}>{e.paid ? 'Pagado' : 'Pendiente'}</Badge></button> : <Badge tone={e.paid ? 'green' : 'amber'}>{e.paid ? 'Pagado' : 'Pendiente'}</Badge>), sort: (e) => (e.paid ? 1 : 0) },
     { key: 'actions', header: '', align: 'right', mobile: 'hide', cell: (e) => <span className="flex justify-end" onClick={(ev) => ev.stopPropagation()}><IconButton icon={Pencil} label="Editar" tipPos="top" onClick={() => setEditing(e)} /><IconButton icon={Trash2} label="Eliminar" tipPos="left" onClick={() => void remove(e)} /></span> },
   ];
 
@@ -82,27 +84,29 @@ export default function FinancePage() {
       <PageHeader
         title="Finanzas"
         description={viewCaption(view)}
-        actions={<><Segmented value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} /><PeriodPicker value={period} onChange={setPeriod} today={today} presets={['this_month', 'last_month', 'last_30', 'last_90', 'year', 'last_12']} /><Button icon={Download} onClick={exportCSV}>Exportar movimientos</Button><Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Registrar gasto</Button></>}
+        actions={<><Segmented value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} /><PeriodPicker value={period} onChange={setPeriod} today={today} presets={['this_month', 'last_month', 'last_30', 'last_90', 'year', 'last_12']} /><Button icon={Download} onClick={exportCSV}>Exportar movimientos</Button>{canEdit && <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Registrar gasto</Button>}</>}
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Ingresos totales" value={fmt(m.gross + xm.revenue)} icon={CircleDollarSign} hint="Alojamiento + experiencias" />
+        {!partner && <Kpi label="Ingresos totales" value={fmt(m.gross + xm.revenue)} icon={CircleDollarSign} hint="Alojamiento + experiencias" />}
         <Kpi label="Alojamiento (brutos)" value={fmt(m.gross)} icon={Wallet} hint="Reservas confirmadas y finalizadas" />
-        <Kpi label="Experiencias" value={fmt(xm.revenue)} icon={Compass} hint={`Ganancia ${fmt(xm.profit)} · costos ${fmt(xm.cost)}`} to="/experiencias" />
+        {partner
+          ? <Kpi label="Alojamiento (netos)" value={fmt(m.net)} icon={CircleDollarSign} hint="Brutos menos comisiones de canales" />
+          : <Kpi label="Experiencias" value={fmt(xm.revenue)} icon={Compass} hint={`Ganancia ${fmt(xm.profit)} · costos ${fmt(xm.cost)}`} to="/experiencias" />}
         <Kpi label="Comisiones de canales" value={fmt(m.fees)} icon={HandCoins} hint={services.mode === 'live' ? 'Según cada reserva en Beds24' : 'Valores ficticios de la demo'} />
         <Kpi label="Gastos operativos" value={fmt(ex.total)} icon={TrendingDown} hint={ex.unpaid > 0 ? `${fmt(ex.unpaid)} sin pagar` : 'Todos pagados'} />
-        <Kpi label="Resultado operativo" value={fmt(result)} icon={result >= 0 ? TrendingUp : TrendingDown} tone={result >= 0 ? 'green' : 'red'} hint="Alojamiento neto + ganancia de experiencias − gastos" />
+        <Kpi label="Resultado operativo" value={fmt(result)} icon={result >= 0 ? TrendingUp : TrendingDown} tone={result >= 0 ? 'green' : 'red'} hint={partner ? 'Alojamiento neto − gastos de tus departamentos' : 'Alojamiento neto + ganancia de experiencias − gastos'} />
         <Kpi label="Pagos pendientes" value={fmt(owed.amount)} icon={Scale} tone={owed.count ? 'amber' : undefined} hint={plural(owed.count, 'reserva por cobrar', 'reservas por cobrar')} to="/reservas?pago=pendiente" />
-        <Kpi label="Experiencias por cobrar" value={fmt(xm.receivable)} icon={Receipt} tone={xm.receivable > 0.005 ? 'amber' : undefined} hint="Saldo de ventas del período" to="/experiencias" />
+        {!partner && <Kpi label="Experiencias por cobrar" value={fmt(xm.receivable)} icon={Receipt} tone={xm.receivable > 0.005 ? 'amber' : undefined} hint="Saldo de ventas del período" to="/experiencias" />}
       </div>
       {(m.excludedByCurrency > 0 || ex.excludedByCurrency > 0) && (
-        <Notice tone="blue" icon={Info} className="mb-4">Quedaron afuera {plural(m.excludedByCurrency, 'reserva', 'reservas')} y {plural(ex.excludedByCurrency, 'gasto', 'gastos')} en {currency === 'USD' ? 'ARS' : 'USD'}: no se suman monedas distintas sin conversión. Mirá la otra moneda con el selector o activá la conversión acá abajo.</Notice>
+        <Notice tone="blue" icon={Info} className="mb-4">Quedaron afuera {plural(m.excludedByCurrency, 'reserva', 'reservas')} y {plural(ex.excludedByCurrency, 'gasto', 'gastos')} en {currency === 'USD' ? 'ARS' : 'USD'}: no se suman monedas distintas sin conversión. Mirá la otra moneda con el selector{canEdit ? ' o activá la conversión acá abajo' : ''}.</Notice>
       )}
 
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader title="Ingresos por mes" hint={`Últimos 6 meses · ${currency}`} />
-          <BarsChart data={series.map((s) => ({ label: fmtMonthShort(s.key), net: Math.round(s.net), xp: Math.round(s.xpRevenue), expenses: Math.round(s.expenses), result: Math.round(s.net + s.xpProfit - s.expenses) }))} series={[{ key: 'net', label: 'Alojamiento neto', color: '#3d1a22' }, { key: 'xp', label: 'Experiencias', color: '#2f6fd6' }, { key: 'expenses', label: 'Gastos', color: '#c9a37a' }, { key: 'result', label: 'Resultado', color: '#2e9e6b' }]} format={fmt} />
+          <BarsChart data={series.map((s) => ({ label: fmtMonthShort(s.key), net: Math.round(s.net), xp: Math.round(s.xpRevenue), expenses: Math.round(s.expenses), result: Math.round(s.net + s.xpProfit - s.expenses) }))} series={[{ key: 'net', label: 'Alojamiento neto', color: '#3d1a22' }, ...(partner ? [] : [{ key: 'xp', label: 'Experiencias', color: '#2f6fd6' }]), { key: 'expenses', label: 'Gastos', color: '#c9a37a' }, { key: 'result', label: 'Resultado', color: '#2e9e6b' }]} format={fmt} />
         </Card>
         <Card>
           <CardHeader title="Gastos por categoría" hint="En el período elegido" />
@@ -118,7 +122,7 @@ export default function FinancePage() {
         </Card>
       </div>
 
-      <Card className="mb-4">
+      {canEdit && <Card className="mb-4">
         <CardHeader title="Conversión entre monedas" hint="Las reservas y los gastos se guardan en su moneda original. La conversión sólo afecta a los totales de indicadores y gráficos." />
         <div className="grid items-end gap-x-8 gap-y-2 md:grid-cols-[1fr_auto]">
           <Toggle checked={settings.currency.convert} onChange={(v) => void run(() => services.settings.update({ currency: { ...settings.currency, convert: v } }), { success: v ? 'Conversión activada.' : 'Conversión desactivada.' })} label="Convertir la otra moneda en los totales" description="Apagado: los importes en otra moneda quedan fuera de cada total. Prendido: se convierten con el tipo de cambio ficticio." />
@@ -127,20 +131,20 @@ export default function FinancePage() {
             <Button type="submit" className="mb-[22px]" disabled={Number(rate) === settings.currency.demoRate || !(Number(rate) > 0)}>Guardar</Button>
           </form>
         </div>
-      </Card>
+      </Card>}
 
       <Card padded={false}>
-        <CardHeader className="mb-0 flex-wrap px-5 pt-5 pb-4" title="Registro de gastos" hint={`${plural(rows.length, 'gasto', 'gastos')} en el período · ${services.policy.storeNotice ? 'se guardan en este navegador · ' : ''}no genera comprobantes fiscales`}
+        <CardHeader className="mb-0 flex-wrap px-5 pt-5 pb-4" title={partner ? 'Gastos de tus departamentos' : 'Registro de gastos'} hint={partner ? `${plural(rows.length, 'gasto', 'gastos')} en el período, cargados por RGM` : `${plural(rows.length, 'gasto', 'gastos')} en el período · ${services.policy.storeNotice ? 'se guardan en este navegador · ' : ''}no genera comprobantes fiscales`}
           action={<>
             <Select aria-label="Categoría" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} className="h-8 w-44 text-[13px]"><option value="all">Todas las categorías</option>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{EXPENSE_CAT[c].label}</option>)}</Select>
             <Select aria-label="Estado" value={paid} onChange={(e) => setPaid(e.target.value as typeof paid)} className="h-8 w-32 text-[13px]"><option value="all">Todos</option><option value="paid">Pagados</option><option value="unpaid">Pendientes</option></Select>
           </>} />
         <div className="border-t border-line">
-          <DataTable rows={rows} columns={columns} rowKey={(e) => e.id} onRowClick={setEditing} initialSort={{ key: 'date', dir: 'desc' }} pageSize={12} dense
-            empty={<EmptyState icon={Receipt} title="Sin gastos en este período" description="Cambiá el período o los filtros, o registrá un gasto." action={<Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Registrar gasto</Button>} />} />
+          <DataTable rows={rows} columns={canEdit ? columns : columns.filter((c) => c.key !== 'actions')} rowKey={(e) => e.id} onRowClick={canEdit ? setEditing : undefined} initialSort={{ key: 'date', dir: 'desc' }} pageSize={12} dense
+            empty={<EmptyState icon={Receipt} title="Sin gastos en este período" description={canEdit ? 'Cambiá el período o los filtros, o registrá un gasto.' : 'Cambiá el período o los filtros.'} action={canEdit ? <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Registrar gasto</Button> : undefined} />} />
         </div>
       </Card>
-      {editing && <ExpenseModal expense={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && canEdit && <ExpenseModal expense={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

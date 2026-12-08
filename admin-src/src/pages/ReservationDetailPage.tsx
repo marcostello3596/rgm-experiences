@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Ban, CalendarRange, ClipboardList, Compass, CreditCard, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
 import { useStore } from '@/store/useStore';
-import { useLookup } from '@/store/hooks';
+import { useAccess, useLookup } from '@/store/hooks';
 import { services } from '@/services';
 import { balanceOf, nights, paidOf, paymentStatusOf, totalOf } from '@/domain/reservations';
 import { fmtDate, fmtDateTime, weekdayShort } from '@/lib/dates';
@@ -28,6 +28,7 @@ export default function ReservationDetailPage() {
   const look = useLookup();
   const { editReservation, openPayment } = useUI();
   const actions = useReservationActions();
+  const { canEdit, partner } = useAccess();
   const [note, setNote] = useState('');
   const r = reservations.find((x) => x.id === id);
 
@@ -38,8 +39,9 @@ export default function ReservationDetailPage() {
   const mine = payments.filter((p) => p.reservationId === r.id).sort((a, b) => b.date.localeCompare(a.date));
   const xs = experienceSales.filter((x) => x.reservationId === r.id).sort((a, b) => a.date.localeCompare(b.date));
   const balance = balanceOf(r, payments);
-  const editable = r.status !== 'cancelled' && !isLocked(r);
-  const payable = r.status !== 'cancelled';
+  // Socios: sólo lectura.
+  const editable = canEdit && r.status !== 'cancelled' && !isLocked(r);
+  const payable = canEdit && r.status !== 'cancelled';
   const tz = settings.timezone;
   const conversation = conversations.find((c) => c.reservationId === r.id);
   const others = reservations.filter((x) => x.guestId === r.guestId && x.id !== r.id);
@@ -62,7 +64,7 @@ export default function ReservationDetailPage() {
         description={<span className="flex flex-wrap items-center gap-2">{r.code} · {look.propertyName(r.propertyId)} · {fmtDate(r.checkIn)} al {fmtDate(r.checkOut)} <ChannelBadge channel={r.channel} /></span>}
         actions={
           <>
-            {!isLocked(r) && <Button variant="ghost" icon={Trash2} className="text-bad" onClick={() => void actions.remove(r, '/reservas')}>Eliminar</Button>}
+            {canEdit && !isLocked(r) && <Button variant="ghost" icon={Trash2} className="text-bad" onClick={() => void actions.remove(r, '/reservas')}>Eliminar</Button>}
             {editable && <Button icon={Ban} onClick={() => void actions.cancel(r)}>Cancelar</Button>}
             {editable && <Button icon={Pencil} onClick={() => editReservation(r.id)}>Editar</Button>}
             {payable && <Button variant="primary" icon={CreditCard} onClick={() => openPayment(r.id)} disabled={balance <= 0.005}>Registrar pago</Button>}
@@ -70,12 +72,14 @@ export default function ReservationDetailPage() {
         }
       />
 
-      <LockedNotice reservation={r} className="mb-4" />
+      {canEdit && <LockedNotice reservation={r} className="mb-4" />}
       <Tabs
         className="mb-5"
         value={tab}
         onChange={(t) => setParams(t === 'resumen' ? {} : { tab: t }, { replace: true })}
-        tabs={[{ value: 'resumen', label: 'Resumen' }, { value: 'huesped', label: 'Huésped' }, { value: 'pagos', label: 'Pagos', count: mine.length }, { value: 'experiencias', label: 'Experiencias', count: xs.length }, { value: 'historial', label: 'Historial', count: r.history.length }, { value: 'notas', label: 'Notas', count: r.notes.length }]}
+        tabs={partner
+          ? [{ value: 'resumen', label: 'Resumen' }, { value: 'pagos', label: 'Pagos', count: mine.length }, { value: 'historial', label: 'Historial', count: r.history.length }]
+          : [{ value: 'resumen', label: 'Resumen' }, { value: 'huesped', label: 'Huésped' }, { value: 'pagos', label: 'Pagos', count: mine.length }, { value: 'experiencias', label: 'Experiencias', count: xs.length }, { value: 'historial', label: 'Historial', count: r.history.length }, { value: 'notas', label: 'Notas', count: r.notes.length }]}
       />
 
       {tab === 'resumen' && (
@@ -97,10 +101,12 @@ export default function ReservationDetailPage() {
                 ...(r.cancelledAt ? [['Cancelada', fmtDateTime(r.cancelledAt, tz)] as [string, string]] : []),
               ]} />
             </Card>
-            <Card>
-              <CardHeader title="Observaciones" />
-              <p className="text-sm whitespace-pre-wrap text-body">{r.observations || <span className="text-muted">Sin observaciones.</span>}</p>
-            </Card>
+            {!partner && (
+              <Card>
+                <CardHeader title="Observaciones" />
+                <p className="text-sm whitespace-pre-wrap text-body">{r.observations || <span className="text-muted">Sin observaciones.</span>}</p>
+              </Card>
+            )}
             {conversation && (
               <Link to={`/mensajes?c=${conversation.id}`} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition hover:border-line-strong">
                 <span className="flex size-9 items-center justify-center rounded-lg bg-accent-soft text-accent"><MessageSquare className="size-4" /></span>
@@ -115,7 +121,7 @@ export default function ReservationDetailPage() {
         </div>
       )}
 
-      {tab === 'huesped' && (
+      {tab === 'huesped' && !partner && (
         <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
           <Card>
             <div className="mb-4 flex items-center gap-3">
@@ -146,7 +152,7 @@ export default function ReservationDetailPage() {
         </div>
       )}
 
-      {tab === 'experiencias' && (
+      {tab === 'experiencias' && !partner && (
         <Card padded={false}>
           <CardHeader title="Experiencias de esta reserva" hint="Excursiones y servicios vendidos al huésped. Suman a los ingresos del mes de cada salida." className="mb-0 px-5 pt-5" action={<Button size="sm" icon={Plus} onClick={() => setXsale('new')}>Agregar experiencia</Button>} />
           {xs.length === 0 ? <EmptyState icon={Compass} title="Sin experiencias" description="Registrá bodegas, excursiones o traslados que le vendiste a este huésped." /> : (
@@ -174,7 +180,7 @@ export default function ReservationDetailPage() {
                   <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1"><span className="block font-medium text-ink">{PAY_METHOD[p.method]}</span><span className="block truncate text-xs text-muted">{fmtDate(p.date)}{p.note ? ` · ${p.note}` : ''}</span></span>
                     <span className="font-medium text-ink tnum">{money(p.amount, p.currency)}</span>
-                    <IconButton icon={Trash2} label="Eliminar pago" tipPos="left" onClick={() => void removePayment(p.id, money(p.amount, p.currency))} />
+                    {canEdit && <IconButton icon={Trash2} label="Eliminar pago" tipPos="left" onClick={() => void removePayment(p.id, money(p.amount, p.currency))} />}
                   </li>
                 ))}
               </ul>
@@ -203,7 +209,7 @@ export default function ReservationDetailPage() {
         </Card>
       )}
 
-      {tab === 'notas' && (
+      {tab === 'notas' && !partner && (
         <Card>
           <CardHeader title="Notas internas" hint="Sólo las ve el equipo. No se envían al huésped." />
           <form onSubmit={addNote} className="mb-5">

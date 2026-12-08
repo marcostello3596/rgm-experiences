@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowUpRight, CalendarCheck, CalendarX, ChevronRight, CircleDollarSign, ClipboardList, Compass, DoorOpen, Percent, Plus, SprayCan, TrendingUp, Wallet } from 'lucide-react';
 import type { Reservation } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
+import { useAccess, useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
 import { byChannel, byProperty, lastMonths, monthlySeries, pendingPayments, rangeMetrics } from '@/domain/metrics';
 import { experienceMetrics } from '@/domain/experiences';
 import { fmtView, viewCaption } from '@/domain/money';
@@ -24,6 +24,8 @@ export default function DashboardPage() {
   const look = useLookup();
   const today = useToday();
   const { openDrawer, newEntry } = useUI();
+  // Socios: sólo sus departamentos, sin experiencias ni limpiezas, y sin cargar reservas.
+  const { partner, canEdit } = useAccess();
 
   const [period, setPeriod] = useState<PeriodValue>(() => ({ preset: 'this_month', range: presetRange('this_month', today) }));
   const [months, setMonths] = useState<6 | 12>(6);
@@ -72,7 +74,7 @@ export default function DashboardPage() {
       <PageHeader
         title="Dashboard"
         description={<>{scope} · {viewCaption(view)}</>}
-        actions={<><PeriodPicker value={period} onChange={setPeriod} today={today} presets={['this_month', 'last_month', 'next_month', 'last_30', 'next_30', 'last_90', 'year']} /><Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button></>}
+        actions={<><PeriodPicker value={period} onChange={setPeriod} today={today} presets={['this_month', 'last_month', 'next_month', 'last_30', 'next_30', 'last_90', 'year']} />{canEdit && <Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button>}</>}
       />
 
       {cleaning.length > 0 && (
@@ -89,18 +91,18 @@ export default function DashboardPage() {
         <Kpi label="Ingresos totales" value={money(m.gross + xm.revenue)} icon={CircleDollarSign} hint={delta(m.gross + xm.revenue, prev.gross + xprev.revenue) ?? 'Sin ingresos en el período'} to="/finanzas" />
         <Kpi label="Alojamiento" value={money(m.gross)} icon={Wallet} hint={`Netos ${money(m.net)} · comisiones ${money(m.fees)}`} to="/finanzas" />
         <Kpi label="Tarifa diaria (ADR)" value={money(m.adr)} icon={TrendingUp} hint="Alojamiento ÷ noches vendidas" />
-        <Kpi label="Experiencias" value={money(xm.revenue)} icon={Compass} hint={xm.sales ? `${xm.sales} ventas · ganancia ${money(xm.profit)}` : 'Sin ventas en el período'} to="/experiencias" />
+        {!partner && <Kpi label="Experiencias" value={money(xm.revenue)} icon={Compass} hint={xm.sales ? `${xm.sales} ventas · ganancia ${money(xm.profit)}` : 'Sin ventas en el período'} to="/experiencias" />}
         <Kpi label="Check-ins de hoy" value={checkInsToday} icon={CalendarCheck} tone={checkInsToday ? 'green' : undefined} hint={checkInsToday ? 'Ver llegadas más abajo' : 'Sin llegadas hoy'} />
         <Kpi label="Check-outs de hoy" value={checkOutsToday} icon={DoorOpen} tone={checkOutsToday ? 'blue' : undefined} hint={checkOutsToday ? 'Ver salidas más abajo' : 'Sin salidas hoy'} />
         <Kpi label="Pendientes de pago" value={owed.count} icon={CalendarX} tone={owed.count ? 'red' : undefined} hint={owed.count ? `${money(owed.amount)} por cobrar` : 'Todo cobrado'} to="/reservas?pago=pendiente" />
-        <Kpi label="Limpiezas pendientes" value={cleaning.length} icon={SprayCan} tone={cleaning.length ? 'amber' : undefined} hint="Para hoy o atrasadas" to="/tareas" />
+        {!partner && <Kpi label="Limpiezas pendientes" value={cleaning.length} icon={SprayCan} tone={cleaning.length ? 'amber' : undefined} hint="Para hoy o atrasadas" to="/tareas" />}
       </div>
       {m.excludedByCurrency > 0 && <p className="-mt-2 mb-4 text-xs text-muted">{plural(m.excludedByCurrency, 'reserva en otra moneda quedó', 'reservas en otra moneda quedaron')} fuera de los importes. Activá la conversión en Configuración → Moneda para incluirlas.</p>}
 
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader title="Ingresos mensuales" hint={`Brutos y netos · ${view.currency}`} action={<Segmented size="sm" value={months} onChange={setMonths} options={[{ value: 6, label: '6 meses' }, { value: 12, label: '12 meses' }]} />} />
-          <BarsChart data={series.map((s, i) => ({ label: fmtMonthShort(s.key), gross: Math.round(s.gross), net: Math.round(s.net), xp: Math.round(xseries[i] ?? 0) }))} series={[{ key: 'gross', label: 'Alojamiento brutos', color: '#3d1a22' }, { key: 'net', label: 'Alojamiento netos', color: '#c9a37a' }, { key: 'xp', label: 'Experiencias', color: '#2e9e6b' }]} format={money} />
+          <BarsChart data={series.map((s, i) => ({ label: fmtMonthShort(s.key), gross: Math.round(s.gross), net: Math.round(s.net), xp: Math.round(xseries[i] ?? 0) }))} series={[{ key: 'gross', label: 'Alojamiento brutos', color: '#3d1a22' }, { key: 'net', label: 'Alojamiento netos', color: '#c9a37a' }, ...(partner ? [] : [{ key: 'xp', label: 'Experiencias', color: '#2e9e6b' }])]} format={money} />
         </Card>
         <Card>
           <CardHeader title="Evolución de ocupación" hint="Noches vendidas ÷ noches disponibles, por mes" />
@@ -149,7 +151,7 @@ export default function DashboardPage() {
           )}
         </Card>
         <Card padded={false}>
-          <CardHeader title="Próximas salidas" hint="Hoy y los próximos 7 días" className="mb-0 px-5 pt-5 pb-4" action={<Link to="/tareas" className="text-xs font-medium text-accent hover:underline">Ver limpiezas</Link>} />
+          <CardHeader title="Próximas salidas" hint="Hoy y los próximos 7 días" className="mb-0 px-5 pt-5 pb-4" action={!partner && <Link to="/tareas" className="text-xs font-medium text-accent hover:underline">Ver limpiezas</Link>} />
           {departures.length === 0 ? <EmptyState icon={DoorOpen} title="Sin salidas en los próximos días" className="border-t border-line py-8" /> : (
             <ul className="divide-y divide-line border-t border-line">
               {departures.slice(0, 8).map((r) => {
@@ -158,7 +160,7 @@ export default function DashboardPage() {
                   <li key={r.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                     <span className="w-20 shrink-0 text-xs text-muted">{when(r.checkOut)}</span>
                     <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink">{look.guestName(r.guestId)}</span><span className="block truncate text-xs text-muted">{look.propertyName(r.propertyId)}</span></span>
-                    {t ? <Badge tone={TASK_STATUS[t.status].tone}>Limpieza {TASK_STATUS[t.status].label.toLowerCase()}</Badge> : <Badge>Sin limpieza</Badge>}
+                    {partner ? null : t ? <Badge tone={TASK_STATUS[t.status].tone}>Limpieza {TASK_STATUS[t.status].label.toLowerCase()}</Badge> : <Badge>Sin limpieza</Badge>}
                     <Button size="sm" variant="ghost" onClick={() => openDrawer(r.id)}>Ver</Button>
                   </li>
                 );

@@ -321,7 +321,7 @@ export interface MessageTemplate {
   text: string;
 }
 
-export type UserRole = 'admin' | 'operator' | 'cleaning';
+export type UserRole = 'admin' | 'operator' | 'cleaning' | 'partner';
 
 export interface AdminUser {
   id: ID;

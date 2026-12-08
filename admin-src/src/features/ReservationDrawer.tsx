@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Ban, CreditCard, Pencil } from 'lucide-react';
 import { useStore } from '@/store/useStore';
-import { useLookup } from '@/store/hooks';
+import { useAccess, useLookup } from '@/store/hooks';
 import { balanceOf, nights, paymentStatusOf } from '@/domain/reservations';
 import { fmtDate, weekdayShort } from '@/lib/dates';
 import { money, plural } from '@/lib/format';
@@ -19,6 +19,7 @@ export function ReservationDrawer() {
   const { reservations, payments } = useStore();
   const look = useLookup();
   const actions = useReservationActions();
+  const { canEdit, partner } = useAccess();
   const r = id ? reservations.find((x) => x.id === id) : undefined;
   if (!r) return null;
 
@@ -26,7 +27,7 @@ export function ReservationDrawer() {
   const property = look.property(r.propertyId);
   const balance = balanceOf(r, payments);
   const mine = payments.filter((p) => p.reservationId === r.id).sort((a, b) => a.date.localeCompare(b.date));
-  const editable = r.status !== 'cancelled' && !isLocked(r);
+  const editable = canEdit && r.status !== 'cancelled' && !isLocked(r);
   const day = (d: string) => <span className="capitalize">{weekdayShort(d)} {fmtDate(d)}</span>;
 
   return (
@@ -39,19 +40,19 @@ export function ReservationDrawer() {
         <>
           {editable && <Button variant="ghost" icon={Ban} className="mr-auto text-bad" onClick={async () => { if (await actions.cancel(r)) closeDrawer(); }}>Cancelar</Button>}
           {editable && <Button icon={Pencil} onClick={() => editReservation(r.id)}>Editar</Button>}
-          {r.status !== 'cancelled' && balance > 0.005 && <Button icon={CreditCard} onClick={() => openPayment(r.id)}>Registrar pago</Button>}
+          {canEdit && r.status !== 'cancelled' && balance > 0.005 && <Button icon={CreditCard} onClick={() => openPayment(r.id)}>Registrar pago</Button>}
         </>
       }
     >
       <div className="space-y-5">
-        <LockedNotice reservation={r} />
+        {canEdit && <LockedNotice reservation={r} />}
         <div className="flex items-center gap-3">
           <Avatar name={look.guestName(r.guestId)} size={44} />
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold text-ink">{look.guestName(r.guestId)}</p>
-            <p className="truncate text-[13px] text-muted">{[guest?.country, guest?.phone].filter(Boolean).join(' · ') || 'Sin datos de contacto'}</p>
+            <p className="truncate text-[13px] text-muted">{partner ? guest?.country || ' ' : [guest?.country, guest?.phone].filter(Boolean).join(' · ') || 'Sin datos de contacto'}</p>
           </div>
-          {guest && <Link to={`/huespedes/${guest.id}`} onClick={closeDrawer} className="ml-auto shrink-0 text-xs font-medium text-accent hover:underline">Ver perfil</Link>}
+          {guest && !partner && <Link to={`/huespedes/${guest.id}`} onClick={closeDrawer} className="ml-auto shrink-0 text-xs font-medium text-accent hover:underline">Ver perfil</Link>}
         </div>
 
         <Link to={`/departamentos/${r.propertyId}`} onClick={closeDrawer} className="flex items-center gap-3 rounded-xl border border-line p-2.5 transition hover:border-line-strong">

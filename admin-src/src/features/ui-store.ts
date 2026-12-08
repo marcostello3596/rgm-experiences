@@ -1,5 +1,9 @@
 import { create } from 'zustand';
 import type { ID, ISODate } from '@/types';
+import { useStore } from '@/store/useStore';
+
+/** Los socios sólo leen: los formularios de alta y edición no se abren. */
+const readOnly = () => useStore.getState().session?.role === 'partner';
 
 /** Capas que se pueden abrir desde cualquier pantalla (formularios y panel lateral de reserva). */
 
@@ -23,12 +27,12 @@ export const useUI = create<UIState>((set) => ({
   entry: null,
   drawerReservationId: null,
   paymentReservationId: null,
-  newEntry: (defaults) => set({ entry: { defaults } }),
-  editReservation: (reservationId) => set({ entry: { reservationId } }),
-  editBlock: (blockId) => set({ entry: { blockId } }),
+  newEntry: (defaults) => { if (!readOnly()) set({ entry: { defaults } }); },
+  editReservation: (reservationId) => { if (!readOnly()) set({ entry: { reservationId } }); },
+  editBlock: (blockId) => { if (!readOnly()) set({ entry: { blockId } }); },
   closeEntry: () => set({ entry: null }),
   openDrawer: (drawerReservationId) => set({ drawerReservationId }),
   closeDrawer: () => set({ drawerReservationId: null }),
-  openPayment: (paymentReservationId) => set({ paymentReservationId }),
+  openPayment: (paymentReservationId) => { if (!readOnly()) set({ paymentReservationId }); },
   closePayment: () => set({ paymentReservationId: null }),
 }));

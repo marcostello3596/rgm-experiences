@@ -3,22 +3,37 @@
  *   POST { action: 'load', collections: [...] }               → { data: { coleccion: [...] } }
  *   POST { action: 'sync', collection, upsert: [...], remove: [ids] }
  * Sin Supabase configurado responde 503 y el panel sigue guardando esos datos en el navegador.
+ * Socios: sólo 'load', y sólo los gastos cargados a sus departamentos (el resto vuelve vacío).
  */
 import { checkWriteRequest, fail, json, readJson } from '../../server/http.js';
-import { hasValidSession } from '../../server/session.js';
+import { authenticate } from '../../server/session.js';
 import { COLLECTIONS, loadCollections, storeConfigured, StoreError, syncCollection } from '../../server/store.js';
+import { partnerPropertyKeys, READ_ONLY } from '../../server/partner.js';
+import { Beds24Error } from '../../server/beds24.js';
 
 const MAX_DOCS = 500;
 
 export async function POST(request) {
   const bad = checkWriteRequest(request);
   if (bad) return fail(400, bad);
-  if (!(await hasValidSession(request))) return fail(401, 'Tu sesión venció. Volvé a ingresar.');
+  const { auth, response } = await authenticate(request);
+  if (response) return response;
   if (!storeConfigured()) return fail(503, 'El servidor no tiene base de datos configurada (Supabase).', { code: 'no_store' });
 
   let req;
   try { req = await readJson(request, 2 * 1024 * 1024); } catch { return fail(400, 'Pedido inválido.'); }
   try {
+    if (auth.role === 'partner') {
+      if (!req || req.action !== 'load') return fail(403, READ_ONLY);
+      const names = (Array.isArray(req.collections) ? req.collections : []).filter((c) => COLLECTIONS.includes(c));
+      const data = Object.fromEntries(names.map((n) => [n, []]));
+      if (names.includes('expenses')) {
+        const keys = await partnerPropertyKeys(auth.user);
+        if (keys.size) data.expenses = (await loadCollections(['expenses'])).expenses.filter((e) => e && keys.has(e.propertyId));
+      }
+      return json({ ok: true, data });
+    }
+
     if (req && req.action === 'load') {
       const names = (Array.isArray(req.collections) ? req.collections : []).filter((c) => COLLECTIONS.includes(c));
       if (!names.length) return fail(400, 'Faltan las colecciones.');
@@ -36,6 +51,7 @@ export async function POST(request) {
     return fail(400, 'Acción desconocida.');
   } catch (e) {
     if (e instanceof StoreError) return fail(e.status, e.message, e.status === 503 ? { code: 'no_store' } : {});
+    if (e instanceof Beds24Error) return fail(e.status || 502, e.message);
     console.error('[store]', e);
     return fail(502, 'No se pudo conectar con la base de datos.');
   }

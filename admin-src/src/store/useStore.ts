@@ -29,6 +29,8 @@ interface State extends Dataset {
   syncNow: (opts?: { quiet?: boolean }) => Promise<void>;
   syncing: boolean;
   signIn: (password: string) => Promise<void>;
+  /** Socios: ingreso con correo y contraseña. */
+  signInWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   toast: (text: string, tone?: ToastTone) => void;
   dismissToast: (id: number) => void;
@@ -56,6 +58,9 @@ export const useStore = create<State>((set, get) => ({
     try {
       const session = await authProvider.getSession();
       if (!session) { set({ session: null, ready: true }); return; }
+      // Antes de leer: así los datos (y su copia en la pestaña) son los de esta cuenta y no los de otra.
+      services.configure?.({ partner: session.role === 'partner', key: `${session.role}:${session.userId}` });
+      if (session.role === 'partner' && get().session?.userId !== session.userId) set({ propertyFilter: 'all' });
       const data = await fetchAll();
       set({ ...data, session, ready: true, loadError: null });
     } catch (e) {
@@ -102,10 +107,18 @@ export const useStore = create<State>((set, get) => ({
     set({ session, ready: false });
     await get().load();
   },
+  signInWithEmail: async (email, password) => {
+    if (!authProvider.signInWithEmail) return;
+    const session = await authProvider.signInWithEmail(email, password);
+    set({ session, ready: false, propertyFilter: 'all' });
+    await get().load();
+  },
   signOut: async () => {
-    await authProvider.signOut();
-    services.clearCache?.();
-    set({ session: null });
+    try { await authProvider.signOut(); } finally {
+      services.clearCache?.();
+      // Se borra también lo que había en pantalla: la próxima cuenta empieza de cero.
+      set({ ...EMPTY, session: null, propertyFilter: 'all' });
+    }
   },
 
   setPropertyFilter: (propertyFilter) => set({ propertyFilter }),

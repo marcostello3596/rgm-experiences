@@ -1,12 +1,15 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useStore } from '@/store/useStore';
 import { useToday } from '@/store/hooks';
 import { canAccess } from '@/auth/session';
+import { services } from '@/services';
+import { pendingCount, usePartners } from '@/features/partners-store';
 import { NAV } from './nav';
 
-export function Logo({ compact }: { compact?: boolean }) {
+export function Logo({ compact, label = 'PMS · ADMINISTRACIÓN' }: { compact?: boolean; label?: string }) {
   return (
     <span className="flex items-center gap-2.5">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sand">
@@ -15,7 +18,7 @@ export function Logo({ compact }: { compact?: boolean }) {
       {!compact && (
         <span className="leading-none">
           <span className="block font-display text-[19px] tracking-wide text-ink">RGM</span>
-          <span className="mt-0.5 block text-[10px] font-semibold tracking-[0.18em] text-muted">PMS · ADMINISTRACIÓN</span>
+          <span className="mt-0.5 block text-[10px] font-semibold tracking-[0.18em] text-muted">{label}</span>
         </span>
       )}
     </span>
@@ -27,13 +30,18 @@ export function Sidebar({ collapsed, onToggle, onNavigate, mobile }: { collapsed
   const unread = useStore((s) => s.conversations.filter((c) => c.unread).length);
   const today = useToday();
   const dueTasks = useStore((s) => s.tasks.filter((t) => t.status !== 'done' && t.date <= today).length);
-  const badge: Record<string, number> = { mensajes: unread, tareas: dueTasks };
+  // Cuentas de socios esperando habilitación (sólo administrador, con Beds24).
+  const partners = usePartners((s) => s.accounts);
+  const loadPartners = usePartners((s) => s.load);
+  const signedIn = useStore((s) => Boolean(s.session));
+  useEffect(() => { if (signedIn && role === 'admin' && services.mode === 'live') void loadPartners(); }, [signedIn, role, loadPartners]);
+  const badge: Record<string, number> = { mensajes: unread, tareas: dueTasks, socios: pendingCount(partners) };
   const items = NAV.filter((n) => canAccess(role, n.section));
 
   return (
     <div className={cn('flex h-full flex-col border-r border-line bg-surface transition-[width] duration-200', mobile ? 'w-72' : collapsed ? 'w-[60px]' : 'w-60')}>
       <div className={cn('flex h-14 shrink-0 items-center border-b border-line', collapsed ? 'justify-center' : 'px-4')}>
-        <Logo compact={collapsed} />
+        <Logo compact={collapsed} label={role === 'partner' ? 'PMS · SOCIOS' : undefined} />
       </div>
       <nav className="scroll-thin flex-1 overflow-y-auto px-2 py-3" aria-label="Secciones">
         {items.map((n, i) => (

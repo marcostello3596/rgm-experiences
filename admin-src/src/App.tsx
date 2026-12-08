@@ -23,6 +23,7 @@ const Messages = lazy(() => import('@/pages/MessagesPage'));
 const Stats = lazy(() => import('@/pages/StatsPage'));
 const Channels = lazy(() => import('@/pages/ChannelsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const Partners = lazy(() => import('@/pages/PartnersPage'));
 
 function NotFound() {
   return <EmptyState icon={Compass} title="Esta página no existe" description="Puede que el enlace esté mal escrito o que el elemento se haya eliminado." action={<Link to="/" className="text-sm font-medium text-accent hover:underline">Volver al dashboard</Link>} />;
@@ -48,6 +49,7 @@ export function App() {
           <Route path="mensajes" element={<Messages />} />
           <Route path="estadisticas" element={<Stats />} />
           <Route path="canales" element={<Channels />} />
+          <Route path="socios" element={<Partners />} />
           <Route path="configuracion" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>

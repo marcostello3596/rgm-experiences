@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bath, BedDouble, Building2, LayoutGrid, List, MapPin, Plus, Users } from 'lucide-react';
 import type { Property } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup, useMetricsSource, useToday } from '@/store/hooks';
+import { useAccess, useLookup, useMetricsSource, useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { occupancyOf } from '@/domain/metrics';
 import { isActive } from '@/domain/reservations';
@@ -15,6 +15,7 @@ import { Modal } from '@/ui/overlays';
 import { PropertyPhoto } from '@/ui/domain';
 
 export default function PropertiesPage() {
+  const { canEdit } = useAccess();
   const { properties, reservations, propertyFilter } = useStore();
   const src = useMetricsSource();
   const look = useLookup();
@@ -55,12 +56,12 @@ export default function PropertiesPage() {
         actions={
           <>
             <Segmented value={view} onChange={setView} options={[{ value: 'grid', label: 'Tarjetas', icon: LayoutGrid }, { value: 'table', label: 'Tabla', icon: List }]} />
-            <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>Nuevo departamento</Button>
+            {canEdit && <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>Nuevo departamento</Button>}
           </>
         }
       />
       {list.length === 0 ? (
-        <Card><EmptyState icon={Building2} title="No hay departamentos" action={<Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>Nuevo departamento</Button>} /></Card>
+        <Card><EmptyState icon={Building2} title="No hay departamentos" action={canEdit ? <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>Nuevo departamento</Button> : undefined} /></Card>
       ) : view === 'table' ? (
         <Card padded={false}><DataTable rows={list} columns={columns} rowKey={(p) => p.id} onRowClick={(p) => navigate(`/departamentos/${p.id}`)} initialSort={{ key: 'name', dir: 'asc' }} pageSize={20} /></Card>
       ) : (

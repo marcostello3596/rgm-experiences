@@ -13,8 +13,8 @@ import {
   b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingGuestFields, chargesFor, conversationsFrom, guestFromBooking, guestIdFor, ids, isCalendarBlock,
   NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
-import { local, logSync, saveLocal } from './local';
-import { loadStore, persist, resetStore, store } from './store';
+import { local, logSync, saveLocal, setLocalVolatile } from './local';
+import { loadStore, persist, resetStore, setStoreReadOnly, store } from './store';
 import { validateExperience, validateSale } from '@/domain/experiences';
 
 /**
@@ -38,6 +38,12 @@ const LOCAL_PROPERTY_FIELDS: (keyof Property)[] = ['publicName', 'description', 
 const raw: { properties: B24Property[]; bookings: B24Booking[]; calendar: B24RoomCalendar[]; messages: B24Message[] } = { properties: [], bookings: [], calendar: [], messages: [] };
 const dirty = new Set<Segment>(ALL);
 
+/**
+ * Quién usa el panel. Los socios sólo leen sus departamentos (el servidor ya filtra y rechaza escrituras):
+ * no se leen mensajes, no se guardan tareas y nada queda guardado en el navegador fuera de la pestaña.
+ */
+const access = { partner: false, key: '' };
+
 /*
  * Beds24 permite unos 100 pedidos cada 5 minutos. Para no gastarlos al recargar la página, la última lectura
  * se guarda en la sesión del navegador (sessionStorage, se borra al cerrar la pestaña) y se reutiliza si tiene
@@ -45,22 +51,54 @@ const dirty = new Set<Segment>(ALL);
  */
 const CACHE_KEY = 'rgm-pms-beds24-cache';
 const CACHE_MS = 2 * 60 * 1000;
+// Una copia por cuenta: lo leído con la sesión del administrador nunca se le muestra a un socio, ni al revés.
+const cacheKey = () => `${CACHE_KEY}:${access.key}`;
 function saveCache(): void {
-  try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), raw })); } catch { /* sin almacenamiento de sesión */ }
+  if (!access.key) return;
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify({ at: Date.now(), raw })); } catch { /* sin almacenamiento de sesión */ }
 }
 function loadCache(): void {
+  if (!access.key) return;
   try {
-    const c = JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? 'null') as { at: number; raw: typeof raw } | null;
+    const c = JSON.parse(sessionStorage.getItem(cacheKey()) ?? 'null') as { at: number; raw: typeof raw } | null;
     if (c && Date.now() - c.at < CACHE_MS) { Object.assign(raw, c.raw); dirty.clear(); }
   } catch { /* caché dañada: se lee de nuevo */ }
 }
-loadCache();
+function clearCaches(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && (k === CACHE_KEY || k.startsWith(CACHE_KEY + ':'))) sessionStorage.removeItem(k);
+    }
+  } catch { /* nada */ }
+}
 let current: Dataset | null = null;
 let lastError: string | null = null;
 
 const clone = <T,>(v: T): T => structuredClone(v);
 const today = () => todayIn(local().settings.timezone);
-const touch = (...s: Segment[]) => s.forEach((x) => dirty.add(x));
+// Los socios no leen mensajes.
+const touch = (...s: Segment[]) => s.forEach((x) => { if (!(access.partner && x === 'messages')) dirty.add(x); });
+
+/** Olvida todo lo leído (al cambiar de cuenta o cerrar sesión). */
+function forget(): void {
+  raw.properties = []; raw.bookings = []; raw.calendar = []; raw.messages = [];
+  dirty.clear();
+  touch(...ALL);
+  current = null;
+  lastError = null;
+  resetStore();
+}
+
+/** Lo llama la interfaz al conocer la sesión. Si cambió la cuenta, se descarta todo lo leído antes. */
+export function configureLive(a: { partner: boolean; key: string }): void {
+  const changed = a.key !== access.key || a.partner !== access.partner;
+  access.partner = a.partner;
+  access.key = a.key;
+  setLocalVolatile(a.partner);
+  setStoreReadOnly(a.partner);
+  if (changed) { forget(); loadCache(); }
+}
 
 /* ---------- Lectura ---------- */
 
@@ -78,7 +116,7 @@ async function fetchSegment(s: Segment): Promise<void> {
       ? await beds24.list<B24RoomCalendar>('/inventory/rooms/calendar', { roomId: rooms, startDate: addDays(t, -30), endDate: addDays(t, FUTURE_DAYS), includePrices: true, includeMinStay: true, includeOverride: true })
       : [];
   }
-  if (s === 'messages') raw.messages = await beds24.list<B24Message>('/bookings/messages', { maxAge: 365 });
+  if (s === 'messages') raw.messages = access.partner ? [] : await beds24.list<B24Message>('/bookings/messages', { maxAge: 365 });
 }
 
 const SCOPE: Record<Segment, 'reservations' | 'availability' | 'rates' | 'messages'> = { properties: 'availability', bookings: 'reservations', calendar: 'rates', messages: 'messages' };
@@ -161,6 +199,12 @@ function assemble(): Dataset {
     experiences: store.data.experiences,
     experienceSales: store.data.experienceSales,
   };
+  if (access.partner) {
+    ds.tasks = [];
+    ds.experiences = [];
+    ds.experienceSales = [];
+    return ds;
+  }
   syncCleaningTasks(ds, t);
   store.data.tasks = ds.tasks;
   void persist('tasks');
@@ -226,9 +270,11 @@ export const liveServices: Services = {
     seasonalPricing: false,
     localPropertyFields: LOCAL_PROPERTY_FIELDS,
     get localModules() {
+      if (access.partner) return [];
       return [...(store.mode === 'remote' ? [] : ['gastos', 'tareas', 'experiencias']), 'configuración', 'plantillas', 'notas y preferencias de huéspedes', 'fotos y comodidades'];
     },
     get storeNotice() {
+      if (access.partner) return null;
       if (store.mode === 'remote') return store.error ? `No se pudo guardar en la base de datos: ${store.error}` : null;
       return 'Sin base de datos conectada: gastos, tareas y experiencias se guardan sólo en este navegador.';
     },
@@ -237,7 +283,8 @@ export const liveServices: Services = {
 
   refresh: async () => { touch(...ALL); await loadStore(true); await refreshDirty(); },
   /** Al cerrar sesión se borra la copia de los datos guardada en la pestaña. */
-  clearCache: () => { try { sessionStorage.removeItem(CACHE_KEY); } catch { /* nada */ } touch(...ALL); current = null; resetStore(); },
+  clearCache: () => { clearCaches(); forget(); access.key = ''; },
+  configure: configureLive,
 
   snapshot: async () => clone(await ds()),
 

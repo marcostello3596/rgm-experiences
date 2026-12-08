@@ -71,6 +71,7 @@ export const ROLE: Record<UserRole, { label: string; description: string }> = {
   admin: { label: 'Administrador', description: 'Acceso completo: reservas, tarifas, finanzas y configuración.' },
   operator: { label: 'Operador', description: 'Reservas, calendario, huéspedes, mensajes y tareas. Sin finanzas ni configuración.' },
   cleaning: { label: 'Personal de limpieza', description: 'Sólo sus tareas de limpieza y mantenimiento.' },
+  partner: { label: 'Socio', description: 'Dueño de departamentos: ve estadísticas, finanzas, calendario y reservas sólo de los departamentos que le asigna el administrador, sin poder modificar nada.' },
 };
 
 export type Tone = 'green' | 'amber' | 'red' | 'gray' | 'blue' | 'violet' | 'wine';

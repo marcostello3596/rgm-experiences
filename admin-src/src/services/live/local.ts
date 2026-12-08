@@ -50,9 +50,20 @@ const defaults = (): LocalState => ({
 });
 
 let state: LocalState | null = null;
+/**
+ * Socios: el estado vive sólo en memoria. No se lee ni se escribe localStorage, así un socio que entra en un
+ * navegador donde antes se usó la cuenta del administrador no ve nada de lo que quedó guardado ahí.
+ */
+let volatile = false;
+
+export function setLocalVolatile(v: boolean): void {
+  if (v !== volatile) state = null;
+  volatile = v;
+}
 
 export function local(): LocalState {
   if (state) return state;
+  if (volatile) { state = defaults(); return state; }
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -68,6 +79,7 @@ export function local(): LocalState {
 }
 
 export function saveLocal(): void {
+  if (volatile) return;
   try {
     if (state) localStorage.setItem(KEY, JSON.stringify(state));
   } catch {

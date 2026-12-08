@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Building2, CalendarRange, ImagePlus, Info, Plus, Sa
 import type { ExternalIds, Property } from '@/types';
 import { CURRENCIES } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
+import { useAccess, useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { rangeMetrics } from '@/domain/metrics';
 import { fmtView } from '@/domain/money';
@@ -30,6 +30,8 @@ export default function PropertyDetailPage() {
   const today = useToday();
   const look = useLookup();
   const { newEntry, openDrawer } = useUI();
+  // Socios: sólo el resumen de su departamento, sin datos editables.
+  const { canEdit } = useAccess();
 
   const stats = useMemo(() => {
     if (!p) return null;
@@ -47,11 +49,11 @@ export default function PropertyDetailPage() {
         crumbs={[{ label: 'Departamentos', to: '/departamentos' }, { label: p.internalName }]}
         title={<span className="flex flex-wrap items-center gap-2.5">{p.internalName}<Badge tone={p.active ? 'green' : 'gray'} dot>{p.active ? 'Activo' : 'Inactivo'}</Badge>{p.demo && <Badge tone="violet">Ficticio</Badge>}</span>}
         description={`${p.address} · ${p.city}`}
-        actions={<><Link to="/tarifas" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink shadow-card hover:bg-subtle"><Tags className="size-4" />Tarifas</Link><Button variant="primary" icon={Plus} onClick={() => newEntry({ propertyId: p.id })} disabled={!p.active}>Nueva reserva</Button></>}
+        actions={canEdit ? <><Link to="/tarifas" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink shadow-card hover:bg-subtle"><Tags className="size-4" />Tarifas</Link><Button variant="primary" icon={Plus} onClick={() => newEntry({ propertyId: p.id })} disabled={!p.active}>Nueva reserva</Button></> : undefined}
       />
-      <Tabs className="mb-5" value={tab} onChange={(t) => setParams(t === 'resumen' ? {} : { tab: t }, { replace: true })} tabs={[{ value: 'resumen', label: 'Resumen' }, { value: 'datos', label: 'Datos y precios' }, { value: 'integraciones', label: 'Integraciones' }]} />
+      {canEdit && <Tabs className="mb-5" value={tab} onChange={(t) => setParams(t === 'resumen' ? {} : { tab: t }, { replace: true })} tabs={[{ value: 'resumen', label: 'Resumen' }, { value: 'datos', label: 'Datos y precios' }, { value: 'integraciones', label: 'Integraciones' }]} />}
 
-      {tab === 'resumen' && (
+      {(tab === 'resumen' || !canEdit) && (
         <div className="space-y-4">
           {p.photos.length > 0 && (
             <div className="scroll-thin flex gap-2 overflow-x-auto pb-1">
@@ -94,8 +96,8 @@ export default function PropertyDetailPage() {
           </div>
         </div>
       )}
-      {tab === 'datos' && <PropertyForm key={p.id} property={p} />}
-      {tab === 'integraciones' && <IntegrationForm key={p.id} property={p} />}
+      {canEdit && tab === 'datos' && <PropertyForm key={p.id} property={p} />}
+      {canEdit && tab === 'integraciones' && <IntegrationForm key={p.id} property={p} />}
     </>
   );
 }

@@ -152,7 +152,7 @@ export default function SettingsPage() {
         <div className="max-w-3xl space-y-4">
           {services.mode === 'live' ? (
             <Notice tone="green" icon={ShieldAlert}>
-              <strong>El panel está protegido con un PIN de 6 dígitos.</strong> El PIN se verifica en el servidor y la sesión dura 12 horas (cookie que el navegador no puede leer). Para cambiar el PIN o cerrar todas las sesiones, cambiá la variable ADMIN_PIN en Vercel y volvé a publicar.
+              <strong>El panel está protegido con un PIN de 6 dígitos.</strong> El PIN se verifica en el servidor y la sesión dura 12 horas (cookie que el navegador no puede leer). Para cambiar el PIN o cerrar todas las sesiones, cambiá la variable ADMIN_PIN en Vercel y volvé a publicar. Los socios entran con su correo y contraseña y sólo ven, sin poder modificar, los departamentos que les asignes en Socios.
             </Notice>
           ) : (
             <Notice tone="amber" icon={ShieldAlert}>
@@ -164,7 +164,7 @@ export default function SettingsPage() {
             <DL items={[['Sesión actual', session ? `${session.name} · ${ROLE[session.role].label}` : '—'], ['Inicio de sesión', session?.secured ? 'Activo' : 'No implementado'], ['Datos', services.mode === 'demo' ? 'Ficticios, en este navegador' : 'Reales'], ['Buscadores', 'La página pide no ser indexada (noindex)']]} />
             <h4 className="mt-5 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{services.mode === 'live' ? 'Protección' : 'Antes de usarlo con datos reales'}</h4>
             <ul className="space-y-2">
-              {(services.mode === 'live' ? ([[true, 'PIN verificado en el servidor (variable ADMIN_PIN)'], [true, 'Sesión con cookie HttpOnly firmada; cada pedido de datos la valida'], [true, 'Credencial de Beds24 sólo en el servidor (BEDS24_REFRESH_TOKEN)'], [true, 'Límite de intentos del PIN (5 por IP y 20 en total cada 15 minutos)'], [false, 'Usuarios individuales con roles (hoy hay un solo PIN compartido)']] as [boolean, string][]) : ([[false, 'Proteger /admin en el servidor: contraseña de Vercel o sesión con un proveedor de identidad'], [false, 'Usuarios reales con contraseña o acceso con Google, validados en el servidor'], [false, 'Permisos por rol aplicados también en el backend'], [true, 'Sin contraseñas ni claves de API en el código del navegador'], [true, 'Roles y secciones por rol ya definidos en la interfaz']] as [boolean, string][])).map(([ok, label]) => (
+              {(services.mode === 'live' ? ([[true, 'PIN verificado en el servidor (variable ADMIN_PIN)'], [true, 'Sesión con cookie HttpOnly firmada; cada pedido de datos la valida'], [true, 'Credencial de Beds24 sólo en el servidor (BEDS24_REFRESH_TOKEN)'], [true, 'Límite de intentos del PIN (5 por IP y 20 en total cada 15 minutos)'], [true, 'Cuentas de socios con correo y contraseña (guardada con scrypt): el servidor les filtra los datos a sus departamentos y rechaza cualquier cambio'], [true, 'Límite de intentos de los socios (5 por cuenta y 10 por IP cada 15 minutos)']] as [boolean, string][]) : ([[false, 'Proteger /admin en el servidor: contraseña de Vercel o sesión con un proveedor de identidad'], [false, 'Usuarios reales con contraseña o acceso con Google, validados en el servidor'], [false, 'Permisos por rol aplicados también en el backend'], [true, 'Sin contraseñas ni claves de API en el código del navegador'], [true, 'Roles y secciones por rol ya definidos en la interfaz']] as [boolean, string][])).map(([ok, label]) => (
                 <li key={String(label)} className="flex items-start gap-2.5 text-sm text-body">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-soft" />}{label}</li>
               ))}
             </ul>
@@ -187,6 +187,7 @@ export default function SettingsPage() {
 
 function Users() {
   const { settings, session, run } = useStore();
+  const live = services.mode === 'live';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<UserRole>('operator');
@@ -202,8 +203,12 @@ function Users() {
   };
   return (
     <div className="max-w-3xl space-y-4">
-      <Notice tone="blue">Esta lista prepara los usuarios y sus roles. Todavía no pueden iniciar sesión: falta la autenticación real (ver Seguridad). No se guardan contraseñas.</Notice>
-      <Card padded={false}>
+      {live ? (
+        <Notice tone="blue">Los socios (dueños de departamentos) se registran solos con su correo y los habilitás en <Link to="/socios" className="font-medium underline">Socios</Link>, donde también elegís qué departamentos ve cada uno. El administrador entra con el PIN.</Notice>
+      ) : (
+        <Notice tone="blue">Esta lista prepara los usuarios y sus roles. Todavía no pueden iniciar sesión: falta la autenticación real (ver Seguridad). No se guardan contraseñas.</Notice>
+      )}
+      {!live && <Card padded={false}>
         <CardHeader title="Usuarios del panel" className="mb-0 px-5 pt-5 pb-4" />
         <ul className="divide-y divide-line border-t border-line">
           {settings.users.map((u) => (
@@ -221,7 +226,7 @@ function Users() {
           <Select aria-label="Rol" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>{(Object.keys(ROLE) as UserRole[]).map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</Select>
           <Button variant="primary" type="submit" icon={UserPlus}>Agregar</Button>
         </form>
-      </Card>
+      </Card>}
       <Card>
         <CardHeader title="Responsables de tareas" hint="Personas a las que se les asignan limpiezas y mantenimiento." />
         <div className="flex flex-wrap gap-1.5">

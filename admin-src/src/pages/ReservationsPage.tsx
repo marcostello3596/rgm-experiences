@@ -4,7 +4,7 @@ import { Ban, ClipboardList, CreditCard, Download, Eye, FilterX, MoreHorizontal,
 import type { ChannelId, Reservation, ReservationStatus } from '@/types';
 import { CHANNEL_IDS, RESERVATION_STATUSES } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup } from '@/store/hooks';
+import { useAccess, useLookup } from '@/store/hooks';
 import { balanceOf, nights, paymentStatusOf, totalOf } from '@/domain/reservations';
 import { addDays, fmtDate, rangesOverlap } from '@/lib/dates';
 import { matches, money, plural } from '@/lib/format';
@@ -26,6 +26,7 @@ export default function ReservationsPage() {
   const [params, setParams] = useSearchParams();
   const { newEntry, editReservation, openPayment } = useUI();
   const actions = useReservationActions();
+  const { canEdit } = useAccess();
 
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
@@ -79,9 +80,9 @@ export default function ReservationsPage() {
             {(close) => (
               <>
                 <MenuItem icon={Eye} onClick={() => { close(); navigate(`/reservas/${r.id}`); }}>Ver detalles</MenuItem>
-                <MenuItem icon={Pencil} disabled={r.status === 'cancelled' || isLocked(r)} onClick={() => { close(); editReservation(r.id); }}>Editar</MenuItem>
-                <MenuItem icon={CreditCard} disabled={r.status === 'cancelled' || balanceOf(r, payments) <= 0.005} onClick={() => { close(); openPayment(r.id); }}>Registrar pago</MenuItem>
-                <MenuItem icon={Ban} danger disabled={r.status === 'cancelled' || isLocked(r)} onClick={() => { close(); void actions.cancel(r); }}>Cancelar reserva</MenuItem>
+                {canEdit && <MenuItem icon={Pencil} disabled={r.status === 'cancelled' || isLocked(r)} onClick={() => { close(); editReservation(r.id); }}>Editar</MenuItem>}
+                {canEdit && <MenuItem icon={CreditCard} disabled={r.status === 'cancelled' || balanceOf(r, payments) <= 0.005} onClick={() => { close(); openPayment(r.id); }}>Registrar pago</MenuItem>}
+                {canEdit && <MenuItem icon={Ban} danger disabled={r.status === 'cancelled' || isLocked(r)} onClick={() => { close(); void actions.cancel(r); }}>Cancelar reserva</MenuItem>}
               </>
             )}
           </Popover>
@@ -101,7 +102,7 @@ export default function ReservationsPage() {
       <PageHeader
         title="Reservas"
         description={`${plural(rows.length, 'reserva', 'reservas')}${filtered ? ` de ${reservations.length}` : ''} · ${[totals.USD > 0 && money(totals.USD, 'USD'), totals.ARS > 0 && money(totals.ARS, 'ARS')].filter(Boolean).join(' + ') || 'sin importes'} (sin canceladas)`}
-        actions={<><Button icon={Download} onClick={exportCSV} disabled={rows.length === 0}>Exportar CSV</Button><Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button></>}
+        actions={<><Button icon={Download} onClick={exportCSV} disabled={rows.length === 0}>Exportar CSV</Button>{canEdit && <Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button>}</>}
       />
       <Card padded={false}>
         <div className="grid gap-2 border-b border-line p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-[minmax(180px,1.4fr)_repeat(3,minmax(120px,1fr))_auto_auto]">
@@ -138,7 +139,7 @@ export default function ReservationsPage() {
           rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/reservas/${r.id}`)}
           initialSort={{ key: 'in', dir: 'desc' }}
-          empty={<EmptyState icon={ClipboardList} title={filtered ? 'Ninguna reserva coincide con los filtros' : 'Todavía no hay reservas'} description={filtered ? 'Probá con otros filtros o limpialos.' : 'Creá la primera desde acá o arrastrando sobre el calendario.'} action={filtered ? <Button onClick={clear}>Limpiar filtros</Button> : <Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button>} />}
+          empty={<EmptyState icon={ClipboardList} title={filtered ? 'Ninguna reserva coincide con los filtros' : 'Todavía no hay reservas'} description={filtered ? 'Probá con otros filtros o limpialos.' : canEdit ? 'Creá la primera desde acá o arrastrando sobre el calendario.' : 'Cuando entren reservas de tus departamentos, aparecen acá.'} action={filtered ? <Button onClick={clear}>Limpiar filtros</Button> : canEdit ? <Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button> : undefined} />}
         />
       </Card>
     </>

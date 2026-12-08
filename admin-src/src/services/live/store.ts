@@ -19,11 +19,17 @@ export interface StoreDocs { experiences: Experience[]; experienceSales: Experie
 export type Collection = keyof StoreDocs;
 const NAMES: Collection[] = ['experiences', 'experienceSales', 'expenses', 'tasks'];
 
+const empty = (): StoreDocs => ({ experiences: [], experienceSales: [], expenses: [], tasks: [] });
+
 export const store = {
-  mode: 'unknown' as 'unknown' | 'remote' | 'local',
-  data: { experiences: [], experienceSales: [], expenses: [], tasks: [] } as StoreDocs,
+  /** 'readonly': sesión de socio (sólo los gastos de sus departamentos; nunca se guarda nada). */
+  mode: 'unknown' as 'unknown' | 'remote' | 'local' | 'readonly',
+  data: empty(),
   error: null as string | null,
 };
+let readOnly = false;
+/** Socios: sólo lectura, sin copia en el navegador. */
+export function setStoreReadOnly(v: boolean): void { readOnly = v; }
 /** Lo que el servidor tiene, por colección: id → JSON. */
 const known: Record<Collection, Map<ID, string>> = { experiences: new Map(), experienceSales: new Map(), expenses: new Map(), tasks: new Map() };
 const queue: Record<Collection, Promise<void>> = { experiences: Promise.resolve(), experienceSales: Promise.resolve(), expenses: Promise.resolve(), tasks: Promise.resolve() };
@@ -67,6 +73,21 @@ function mirrorLocal(): void {
 /** Lee la base de datos una vez por sesión. Si es la primera vez, sube lo que había en este navegador. */
 export function loadStore(force = false): Promise<void> {
   if (loading && !force) return loading;
+  if (readOnly) {
+    loading = (async () => {
+      try {
+        const r = await call<{ data: Partial<StoreDocs> }>({ action: 'load', collections: NAMES });
+        store.data = { ...empty(), expenses: (r.data.expenses ?? []) as Expense[] };
+        store.error = null;
+      } catch (e) {
+        if (e instanceof AuthError) { loading = null; throw e; }
+        store.data = empty();
+        store.error = null; // sin gastos el panel del socio funciona igual
+      }
+      store.mode = 'readonly';
+    })();
+    return loading;
+  }
   loading = (async () => {
     try {
       const r = await call<{ data: StoreDocs }>({ action: 'load', collections: NAMES });
@@ -94,6 +115,7 @@ export function loadStore(force = false): Promise<void> {
 
 /** Guarda una colección: en el navegador siempre, y en la base de datos si está disponible. */
 export function persist(c: Collection): Promise<void> {
+  if (readOnly || store.mode === 'readonly') return Promise.resolve();
   mirrorLocal();
   if (store.mode !== 'remote') return Promise.resolve();
   const run = async () => {
@@ -113,7 +135,11 @@ export function persist(c: Collection): Promise<void> {
   return next;
 }
 
+/** Olvida lo leído (al cerrar sesión o cambiar de cuenta). */
 export function resetStore(): void {
   loading = null;
   store.mode = 'unknown';
+  store.data = empty();
+  store.error = null;
+  for (const c of NAMES) known[c] = new Map();
 }

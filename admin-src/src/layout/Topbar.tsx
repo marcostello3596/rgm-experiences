@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BedDouble, Building2, CalendarCheck, ClipboardList, ExternalLink, FlaskConical, LogOut, Menu, MessageSquare, RefreshCw, RotateCcw, Search, ShieldAlert, SprayCan, User, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertCircle, Bell, BedDouble, Building2, CalendarCheck, ClipboardList, ExternalLink, FlaskConical, KeyRound, LogOut, Menu, MessageSquare, RefreshCw, RotateCcw, Search, ShieldAlert, SprayCan, User, Wallet, type LucideIcon } from 'lucide-react';
 import { useStore } from '@/store/useStore';
-import { guestName, useLookup, useToday } from '@/store/hooks';
+import { guestName, useAccess, useLookup, useToday } from '@/store/hooks';
+import { authProvider } from '@/auth/session';
 import { services } from '@/services';
 import { balanceOf, isActive } from '@/domain/reservations';
 import { matches } from '@/lib/format';
 import { fmtDateTime, fmtShort } from '@/lib/dates';
 import { ROLE } from '@/lib/labels';
 import { cn } from '@/lib/cn';
-import { Avatar, IconButton, Select } from '@/ui/primitives';
-import { confirm, MenuItem, Popover } from '@/ui/overlays';
+import { Avatar, Button, Field, IconButton, Input, Notice, Select } from '@/ui/primitives';
+import { confirm, MenuItem, Modal, Popover } from '@/ui/overlays';
 import { sectionFor } from './nav';
 
 export function DemoBadge({ className }: { className?: string }) {
@@ -161,14 +162,54 @@ function Notifications() {
   );
 }
 
+/** Socios: cambiar su contraseña. Cierra sus otras sesiones abiertas. */
+function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const toast = useStore((s) => s.toast);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (next.length < 8) { setError('La contraseña nueva tiene que tener al menos 8 caracteres.'); return; }
+    if (next !== repeat) { setError('Las contraseñas nuevas no coinciden.'); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      await authProvider.changePassword?.(current, next);
+      toast('Contraseña cambiada.', 'success');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} size="sm" title="Cambiar contraseña" footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="pwd-form" loading={busy}>Guardar</Button></>}>
+      <form id="pwd-form" onSubmit={submit} className="space-y-4">
+        <Field label="Contraseña actual"><Input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" autoFocus required /></Field>
+        <Field label="Contraseña nueva" hint="Al menos 8 caracteres."><Input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required /></Field>
+        <Field label="Repetí la nueva"><Input type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} autoComplete="new-password" required /></Field>
+        {error && <Notice tone="red" icon={AlertCircle}>{error}</Notice>}
+      </form>
+    </Modal>
+  );
+}
+
 function Profile() {
   const session = useStore((s) => s.session);
   const resetDemo = useStore((s) => s.resetDemo);
   const syncNow = useStore((s) => s.syncNow);
   const signOut = useStore((s) => s.signOut);
   const navigate = useNavigate();
+  const { partner } = useAccess();
+  const [changing, setChanging] = useState(false);
   if (!session) return null;
   return (
+    <>
+    {changing && <ChangePasswordModal onClose={() => setChanging(false)} />}
     <Popover
       className="w-72 p-1.5"
       trigger={({ toggle }) => (
@@ -183,7 +224,7 @@ function Profile() {
             <Avatar name={session.name} size={36} />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">{session.name}</p>
-              <p className="truncate text-xs text-muted">{ROLE[session.role].label}</p>
+              <p className="truncate text-xs text-muted">{partner ? `${ROLE.partner.label} · ${session.email}` : ROLE[session.role].label}</p>
             </div>
           </div>
           {!session.secured && (
@@ -193,7 +234,9 @@ function Profile() {
             </div>
           )}
           <div className="border-t border-line pt-1.5">
-            <MenuItem icon={ShieldAlert} onClick={() => { close(); navigate('/configuracion?tab=seguridad'); }}>Seguridad y acceso</MenuItem>
+            {partner
+              ? <MenuItem icon={KeyRound} onClick={() => { close(); setChanging(true); }}>Cambiar contraseña</MenuItem>
+              : <MenuItem icon={ShieldAlert} onClick={() => { close(); navigate('/configuracion?tab=seguridad'); }}>Seguridad y acceso</MenuItem>}
             {services.resetDemo && (
               <MenuItem
                 icon={RotateCcw}
@@ -212,6 +255,7 @@ function Profile() {
         </>
       )}
     </Popover>
+    </>
   );
 }
 
@@ -221,6 +265,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const properties = useStore((s) => s.properties);
   const filter = useStore((s) => s.propertyFilter);
   const setFilter = useStore((s) => s.setPropertyFilter);
+  const { partner } = useAccess();
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-3 backdrop-blur sm:px-5">
@@ -231,11 +276,11 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       <div className="relative hidden md:block">
         <Building2 className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
         <Select aria-label="Filtrar por departamento" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-56 pl-8">
-          <option value="all">Todos los departamentos</option>
+          <option value="all">{partner ? 'Todos mis departamentos' : 'Todos los departamentos'}</option>
           {properties.map((p) => <option key={p.id} value={p.id}>{p.internalName}{p.active ? '' : ' (inactivo)'}</option>)}
         </Select>
       </div>
-      <Notifications />
+      {!partner && <Notifications />}
       <Profile />
     </header>
   );
@@ -246,11 +291,12 @@ export function MobilePropertyFilter() {
   const properties = useStore((s) => s.properties);
   const filter = useStore((s) => s.propertyFilter);
   const setFilter = useStore((s) => s.setPropertyFilter);
+  const { partner } = useAccess();
   return (
     <div className="mb-3 flex items-center gap-2 md:hidden">
       <span className="sm:hidden"><DemoBadge /></span>
       <Select aria-label="Filtrar por departamento" value={filter} onChange={(e) => setFilter(e.target.value)} className="min-w-0 flex-1">
-        <option value="all">Todos los departamentos</option>
+        <option value="all">{partner ? 'Todos mis departamentos' : 'Todos los departamentos'}</option>
         {properties.map((p) => <option key={p.id} value={p.id}>{p.internalName}</option>)}
       </Select>
     </div>

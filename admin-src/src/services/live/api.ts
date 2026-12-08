@@ -32,12 +32,46 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export interface SessionStatus { authenticated: boolean; configured: { password: boolean; beds24: boolean } }
+/** Cuenta de socio tal como la devuelve el servidor (sin contraseña). */
+export interface PartnerAccount {
+  id: string;
+  email: string;
+  name: string;
+  status: 'pending' | 'active' | 'disabled';
+  /** Ids de propiedad de Beds24 que puede ver. */
+  propertyIds: string[];
+  createdAt: string;
+  approvedAt: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface SessionStatus {
+  authenticated: boolean;
+  role: 'admin' | 'partner' | null;
+  user: PartnerAccount | null;
+  configured: { password: boolean; beds24: boolean; accounts?: boolean };
+}
 
 export const sessionApi = {
   status: () => request<SessionStatus & { ok: true }>('/session', { method: 'GET' }),
   signIn: (password: string) => request<{ ok: true }>('/session', { method: 'POST', body: JSON.stringify({ password }) }),
+  signInWithEmail: (email: string, password: string) => request<{ ok: true; user: PartnerAccount }>('/session', { method: 'POST', body: JSON.stringify({ email, password }) }),
   signOut: () => request<{ ok: true }>('/session', { method: 'DELETE' }),
+};
+
+/** Registro y contraseña de los socios. */
+export const accountApi = {
+  register: (name: string, email: string, password: string) => request<{ ok: true; message: string }>('/account', { method: 'POST', body: JSON.stringify({ action: 'register', name, email, password }) }),
+  changePassword: (current: string, next: string) => request<{ ok: true }>('/account', { method: 'POST', body: JSON.stringify({ action: 'changePassword', current, next }) }),
+};
+
+/** Administración de cuentas de socios (sólo administrador). */
+export const usersApi = {
+  list: () => request<{ ok: true; users: PartnerAccount[] }>('/users', { method: 'POST', body: JSON.stringify({ action: 'list' }) }).then((r) => r.users),
+  update: (id: string, patch: { status?: PartnerAccount['status']; propertyIds?: string[]; name?: string }) =>
+    request<{ ok: true; user: PartnerAccount }>('/users', { method: 'POST', body: JSON.stringify({ action: 'update', id, ...patch }) }).then((r) => r.user),
+  resetPassword: (id: string) => request<{ ok: true; password: string }>('/users', { method: 'POST', body: JSON.stringify({ action: 'resetPassword', id }) }).then((r) => r.password),
+  remove: (id: string) => request<{ ok: true }>('/users', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) }),
 };
 
 type Query = Record<string, string | number | boolean | (string | number)[] | undefined>;

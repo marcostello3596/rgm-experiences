@@ -23,6 +23,13 @@ export function useLookup() {
   }, [properties, guests]);
 }
 
+/** Permisos de la sesión actual. Los socios sólo leen (el servidor también lo exige). */
+export function useAccess() {
+  const role = useStore((s) => s.session?.role);
+  const partner = role === 'partner';
+  return { partner, canEdit: !partner };
+}
+
 export function useToday(): string {
   const tz = useStore((s) => s.settings.timezone);
   return today(tz);

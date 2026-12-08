@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { AlertTriangle, Handshake } from 'lucide-react';
 import { useStore } from '@/store/useStore';
-import { canAccess } from '@/auth/session';
+import { canAccess, homeFor } from '@/auth/session';
 import { Button, EmptyState, PageSkeleton } from '@/ui/primitives';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { Sidebar } from './Sidebar';
@@ -33,6 +33,8 @@ export function AdminLayout() {
 
   const toggle = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1'); } catch { /* preferencia opcional */ } return !c; });
   const allowed = !session || canAccess(session.role, sectionFor(pathname).section);
+  const properties = useStore((s) => s.properties);
+  const partnerWithoutProperties = session?.role === 'partner' && ready && !loadError && properties.length === 0;
 
   if (services.mode === 'live' && ready && !session && !loadError) return <><LoginPage /><ToastHost /></>;
 
@@ -54,8 +56,10 @@ export function AdminLayout() {
               <EmptyState icon={AlertTriangle} title="No se pudieron cargar los datos" description={loadError} action={<Button variant="primary" onClick={() => void load()}>Reintentar</Button>} />
             ) : !ready ? (
               <PageSkeleton />
-            ) : !allowed ? (
-              <EmptyState icon={AlertTriangle} title="Tu rol no tiene acceso a esta sección" />
+            ) : !allowed && session ? (
+              <Navigate to={homeFor(session.role)} replace />
+            ) : partnerWithoutProperties ? (
+              <EmptyState icon={Handshake} title="Todavía no tenés departamentos asignados" description="Tu cuenta está habilitada, pero el administrador de RGM todavía no te asignó departamentos. Cuando lo haga, vas a ver acá sus estadísticas y reservas." action={<Button onClick={() => void syncNow()}>Volver a revisar</Button>} />
             ) : (
               <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
             )}

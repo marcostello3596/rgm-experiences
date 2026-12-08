@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Ban, Building2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { CalendarBlock, Guest, ID, ISODate, Property, Reservation } from '@/types';
 import { useStore } from '@/store/useStore';
-import { guestName, useToday } from '@/store/hooks';
+import { guestName, useAccess, useToday } from '@/store/hooks';
 import { findConflict, isActive, nights, totalOf } from '@/domain/reservations';
 import { addDays, addMonths, diffDays, eachDay, fmtDate, fmtMonthYear, fmtShort, startOfMonth, weekday, weekdayShort } from '@/lib/dates';
 import { money, plural } from '@/lib/format';
@@ -38,6 +38,8 @@ export default function CalendarPage() {
   const today = useToday();
   const { newEntry, openDrawer, editBlock } = useUI();
   const toast = useStore((s) => s.toast);
+  // Socios: sólo miran (no se crean reservas ni bloqueos arrastrando).
+  const { canEdit } = useAccess();
 
   const [view, setView] = useState<ViewDays>(settings.general.defaultCalendarDays);
   const [anchor, setAnchor] = useState<ISODate>(() => addDays(today, -1));
@@ -131,13 +133,13 @@ export default function CalendarPage() {
     <>
       <PageHeader
         title="Calendario"
-        description="Arrastrá sobre días libres para crear una reserva o un bloqueo. Hacé clic en una barra para ver el detalle."
-        actions={
+        description={canEdit ? 'Arrastrá sobre días libres para crear una reserva o un bloqueo. Hacé clic en una barra para ver el detalle.' : 'Ocupación de tus departamentos. Hacé clic en una reserva para ver el detalle.'}
+        actions={canEdit ? (
           <>
             <Button icon={Ban} onClick={() => newEntry({ kind: 'block' })}>Bloquear fechas</Button>
             <Button variant="primary" icon={Plus} onClick={() => newEntry()}>Nueva reserva</Button>
           </>
-        }
+        ) : undefined}
       />
 
       <Card padded={false} className="overflow-hidden">
@@ -188,10 +190,10 @@ export default function CalendarPage() {
                     today={today}
                     viewLeft={diffDays(start, leftDate) * dayW}
                     selection={selection?.propertyId === p.id ? selection : null}
-                    onSelect={changeSelection}
-                    onCommit={finishSelection}
+                    onSelect={canEdit ? changeSelection : () => undefined}
+                    onCommit={canEdit ? finishSelection : () => undefined}
                     onOpen={openDrawer}
-                    onBlock={editBlock}
+                    onBlock={canEdit ? editBlock : () => undefined}
                     onHover={setHover}
                   />
                 ))}

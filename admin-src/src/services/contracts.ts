@@ -144,6 +144,8 @@ export interface Services {
   refresh?: () => Promise<void>;
   /** Borra datos guardados temporalmente (al cerrar sesión). */
   clearCache?: () => void;
+  /** Indica quién usa el panel (al conocer la sesión). Los socios sólo leen sus departamentos. */
+  configure?: (access: { partner: boolean; key: string }) => void;
   reservations: ReservationProvider;
   payments: PaymentProvider;
   properties: PropertyProvider;
