@@ -47,6 +47,9 @@ export function channelOf(channel: string | undefined | null): ChannelId {
   return 'manual';
 }
 
+/** Reserva hecha en rgmexperiences.com (la crea /api/public/reserve con apiReference WEB-XXXXXX). */
+export const isWebBooking = (b: Pick<B24Booking, 'apiReference' | 'referer'>): boolean => (b.apiReference ?? '').startsWith('WEB-') || b.referer === 'rgmexperiences.com';
+
 export function statusOf(status: B24Status, checkOut: ISODate, today: ISODate): ReservationStatus {
   if (status === 'cancelled') return 'cancelled';
   if (status === 'request' || status === 'inquiry') return 'pending';
@@ -240,7 +243,7 @@ export function reservationFrom(b: B24Booking, propertyId: ID, currency: Currenc
     propertyId,
     unitId: ids.unit(b.roomId),
     guestId: guestIdFor(b),
-    channel: channelOf(b.channel),
+    channel: isWebBooking(b) ? 'web' : channelOf(b.channel),
     checkIn: b.arrival,
     checkOut: b.departure,
     adults: Math.max(1, b.numAdult ?? 1),

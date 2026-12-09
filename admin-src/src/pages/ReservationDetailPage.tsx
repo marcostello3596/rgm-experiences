@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, CalendarRange, ClipboardList, Compass, CreditCard, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
+import { Ban, CalendarRange, ClipboardList, Compass, CreditCard, Globe, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { useAccess, useLookup } from '@/store/hooks';
 import { services } from '@/services';
@@ -8,7 +8,7 @@ import { balanceOf, nights, paidOf, paymentStatusOf, totalOf } from '@/domain/re
 import { fmtDate, fmtDateTime, weekdayShort } from '@/lib/dates';
 import { money, plural } from '@/lib/format';
 import { EXP_STATUS, PAY_METHOD } from '@/lib/labels';
-import { Avatar, Badge, Button, Card, CardHeader, DL, EmptyState, IconButton, PageHeader, Tabs, Textarea } from '@/ui/primitives';
+import { Avatar, Badge, Button, Card, CardHeader, DL, EmptyState, IconButton, Notice, PageHeader, Tabs, Textarea } from '@/ui/primitives';
 import { confirm } from '@/ui/overlays';
 import { ChannelBadge, PayBadge, PropertyPhoto, StatusBadge } from '@/ui/domain';
 import { isLocked, LockedNotice, PriceBreakdown, useReservationActions } from '@/features/reservation-parts';
@@ -73,6 +73,11 @@ export default function ReservationDetailPage() {
       />
 
       {canEdit && <LockedNotice reservation={r} className="mb-4" />}
+      {canEdit && r.channel === 'web' && r.status === 'pending' && (
+        <Notice tone="amber" icon={Globe} className="mb-4">
+          <strong>Reserva hecha en la página web: espera la seña.</strong> Cuando llegue el comprobante por WhatsApp (código {r.external?.channelReference ?? 'WEB-…'}), registrá el pago y la reserva pasa a Confirmada. Si no se registra ningún pago en el plazo de Configuración → Reservas web, se cancela sola.
+        </Notice>
+      )}
       <Tabs
         className="mb-5"
         value={tab}

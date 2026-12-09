@@ -74,6 +74,25 @@ export const usersApi = {
   remove: (id: string) => request<{ ok: true }>('/users', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) }),
 };
 
+/** Reservas desde la página web (PMS → Configuración → Reservas web). Se guarda en el servidor (Supabase). */
+export interface WebConfig {
+  enabled: boolean;
+  /** Porcentaje del total que se paga al reservar. */
+  depositPct: number;
+  /** Horas para mandar el comprobante; después la reserva se cancela sola (0 = no se cancela). */
+  holdHours: number;
+  /** Pesos por cada US$ 1 para quien transfiere en pesos (0 = no se ofrece pagar en pesos). */
+  arsRate: number;
+  transferUSD: string;
+  transferARS: string;
+  updatedAt?: string | null;
+}
+
+export const webConfigApi = {
+  get: () => request<{ ok: true; config: WebConfig; store: boolean }>('/web-config', { method: 'GET' }),
+  save: (config: WebConfig) => request<{ ok: true; config: WebConfig }>('/web-config', { method: 'POST', body: JSON.stringify({ config }) }).then((r) => r.config),
+};
+
 type Query = Record<string, string | number | boolean | (string | number)[] | undefined>;
 
 /** Resultado de una escritura en Beds24 (una entrada por elemento enviado). */

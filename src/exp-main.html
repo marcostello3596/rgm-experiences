@@ -40,6 +40,11 @@
 
           <aside class="apt-card" aria-labelledby="x-card-title">
             <h2 class="apt-card__title" id="x-card-title" data-i18n-html="x.bookTitle">Sumala a <em>tu viaje</em></h2>
+            <p class="apt-card__rate" data-x-rate hidden></p>
+            <div class="apt-card__field" data-x-opt-wrap hidden>
+              <label class="eyebrow" for="x-opt" data-i18n="x.option">Opción</label>
+              <select id="x-opt" class="book__select" data-x-opt></select>
+            </div>
             <div class="apt-card__field">
               <label class="eyebrow" for="x-date" data-i18n="x.date">Fecha</label>
               <input id="x-date" class="book__input" type="text" readonly data-i18n-attr="placeholder:x.datePh">
@@ -53,7 +58,7 @@
               </div>
             </div>
             <button type="button" class="btn apt-card__cta" data-x-book data-i18n="x.bookCta">Armar mi consulta</button>
-            <p class="apt-card__note" data-i18n="apt.bookNote"></p>
+            <p class="apt-card__note" data-x-note data-i18n="apt.bookNote"></p>
           </aside>
         </div>
       </div>

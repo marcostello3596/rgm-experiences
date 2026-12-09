@@ -51,9 +51,12 @@
 
           <aside class="apt-card" aria-labelledby="apt-card-title">
             <h2 class="apt-card__title" id="apt-card-title" data-i18n-html="apt.bookTitle">Consultá <em>disponibilidad</em></h2>
+            <p class="apt-card__rate" data-apt-rate hidden></p>
             <div class="apt-card__field">
               <label class="eyebrow" for="a-dates" data-i18n="book.dates">Fechas</label>
               <input id="a-dates" class="book__input" type="text" readonly data-i18n-attr="placeholder:book.datesPh">
+              <small class="book__hint" data-apt-minstay hidden></small>
+              <button type="button" class="apt-card__clear" data-apt-clear hidden data-i18n="apt.clearDates">Borrar fechas</button>
             </div>
             <div class="apt-card__field">
               <span class="eyebrow" id="a-guests-l" data-i18n="book.guests">Huéspedes</span>
@@ -64,8 +67,10 @@
               </div>
               <small class="book__hint" data-apt-max></small>
             </div>
+            <div class="book__sum apt-card__sum" data-apt-sum hidden></div>
+            <p class="apt-card__err" data-apt-err role="status" hidden></p>
             <button type="button" class="btn apt-card__cta" data-apt-book data-i18n="apt.bookCta">Armar mi consulta</button>
-            <p class="apt-card__note" data-i18n="apt.bookNote"></p>
+            <p class="apt-card__note" data-apt-note data-i18n="apt.bookNote"></p>
           </aside>
         </div>
       </div>

@@ -11,11 +11,12 @@ import { CHANNEL, CHANNEL_STATUS, ROLE } from '@/lib/labels';
 import { uid } from '@/lib/cn';
 import { Avatar, Badge, Button, Card, CardHeader, DL, Field, IconButton, Input, Notice, NumberInput, PageHeader, Select, Tabs, Textarea, Toggle } from '@/ui/primitives';
 import { confirm } from '@/ui/overlays';
+import { WebBookingSettings } from '@/features/WebBookingSettings';
 
-type Tab = 'negocio' | 'general' | 'moneda' | 'zona' | 'usuarios' | 'notificaciones' | 'canales' | 'politicas' | 'seguridad';
+type Tab = 'negocio' | 'general' | 'moneda' | 'zona' | 'usuarios' | 'notificaciones' | 'canales' | 'politicas' | 'web' | 'seguridad';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'negocio', label: 'Datos del negocio' }, { value: 'general', label: 'Preferencias generales' }, { value: 'moneda', label: 'Moneda' }, { value: 'zona', label: 'Zona horaria' },
-  { value: 'usuarios', label: 'Usuarios' }, { value: 'notificaciones', label: 'Notificaciones' }, { value: 'canales', label: 'Canales' }, { value: 'politicas', label: 'Políticas de reservas' }, { value: 'seguridad', label: 'Seguridad' },
+  { value: 'usuarios', label: 'Usuarios' }, { value: 'notificaciones', label: 'Notificaciones' }, { value: 'canales', label: 'Canales' }, { value: 'politicas', label: 'Políticas de reservas' }, { value: 'web', label: 'Reservas web' }, { value: 'seguridad', label: 'Seguridad' },
 ];
 const TIMEZONES = ['America/Argentina/Mendoza', 'America/Argentina/Buenos_Aires', 'America/Argentina/Cordoba', 'America/Santiago', 'America/Sao_Paulo', 'America/Montevideo', 'UTC'];
 
@@ -49,7 +50,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Configuración" description="Preferencias del panel. Se guardan en este navegador." />
+      <PageHeader title="Configuración" description={tab === 'web' ? 'Reservas desde la página web. Esto se guarda en el servidor.' : 'Preferencias del panel. Se guardan en este navegador.'} />
       <Tabs className="mb-5" value={tab} onChange={(t) => setParams(t === 'negocio' ? {} : { tab: t }, { replace: true })} tabs={TABS} />
       <form onSubmit={save}>
         {tab === 'negocio' && Section({
@@ -147,6 +148,8 @@ export default function SettingsPage() {
       </form>
 
       {tab === 'usuarios' && <Users />}
+
+      {tab === 'web' && <WebBookingSettings />}
 
       {tab === 'seguridad' && (
         <div className="max-w-3xl space-y-4">

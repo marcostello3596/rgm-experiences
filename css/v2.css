@@ -406,6 +406,63 @@ a:hover .roll > span, button:hover .roll > span, a:focus-visible .roll > span { 
 .check--exp input:checked + img { outline-color: var(--ink); }
 .book__warn { border-radius: 0; }
 
+/* Precios y reservas online (datos de Beds24 y del PMS) */
+.rate { margin: 10px 0 0; font-size: .8rem; font-weight: 500; letter-spacing: .02em; color: var(--ink); }
+.rate--off { color: var(--muted); font-weight: 400; }
+.prop__rate { margin: -4px 0 14px; }
+.wcar__rate { margin: -4px 0 8px; font-size: .74rem; }
+.xcard__rate { margin-top: 6px; font-size: .74rem; }
+.apt-card__rate { margin: -8px 0 0; font-size: .95rem; letter-spacing: .01em; color: var(--ink); }
+.apt-card__clear { justify-self: start; margin: 2px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: .74rem; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.apt-card__clear:hover { color: var(--ink); }
+.apt-card__clear[hidden], .apt-card__rate[hidden], .apt-card__err[hidden], .book__sum[hidden], .book__note[hidden] { display: none; }
+.apt-card__err { margin: -6px 0 0; font-size: .82rem; line-height: 1.4; color: #8a4b12; }
+.book__sum { display: grid; gap: 0; border: 1px solid var(--line-2); background: var(--paper); padding: 6px 14px; font-size: .86rem; }
+.book__sum-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.book__sum-row:last-child { border-bottom: 0; }
+.book__sum-row span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.book__sum-row.is-total { font-weight: 500; color: var(--ink); }
+.book__sum-row.is-deposit { color: var(--wine); font-weight: 500; }
+.book__sum.is-error { border-color: #d7b48a; background: #f6e3c8; color: #8a4b12; padding: 10px 14px; line-height: 1.4; }
+.apt-card__sum { margin: -4px 0 0; }
+.book__exp { display: grid; gap: 6px; }
+.book__exp-rate { color: var(--ink) !important; font-weight: 500; }
+.book__opt { font-size: .85rem; padding: 9px 12px; }
+.book__opt[hidden] { display: none; }
+.book__pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.book__payopt { position: relative; cursor: pointer; }
+.book__payopt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.book__payopt span { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line-2); background: transparent; transition: background .2s, border-color .2s; }
+.book__payopt strong { font-family: var(--f-display); font-weight: 400; font-size: 1.35rem; letter-spacing: -.02em; color: var(--ink); }
+.book__payopt small { font-size: .74rem; color: var(--muted); }
+.book__payopt input:checked + span { border-color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
+.book__payopt input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.book__note { margin: 0; font-size: .78rem; line-height: 1.45; color: var(--muted); }
+.book__foot { background: linear-gradient(180deg, rgba(239, 231, 220, 0), var(--sand) 14px); }
+.book__hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.book__form.is-done > :not(.book__head):not(.book__done) { display: none !important; }
+.book__done { display: grid; gap: 16px; align-content: start; }
+.book__done[hidden] { display: none; }
+.book__done-code { margin: 0; display: flex; align-items: baseline; gap: 12px; }
+.book__done-code .eyebrow { margin: 0; color: var(--muted); }
+.book__done-code strong { font-family: var(--f-display); font-weight: 400; font-size: 1.6rem; letter-spacing: .02em; color: var(--ink); }
+.book__done-lead { margin: 0; }
+.book__facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; padding: 14px 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line); }
+.book__facts dt { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.book__facts dd { margin: 3px 0 0; font-size: .92rem; color: var(--ink); }
+.book__transfer { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line-2); background: var(--paper); }
+.book__transfer .eyebrow { margin: 0; color: var(--muted); }
+.book__transfer-amount { margin: 0; font-family: var(--f-display); font-size: 2.1rem; line-height: 1; letter-spacing: -.03em; color: var(--wine); }
+.book__transfer-data { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font: 400 .9rem/1.5 var(--f-body); color: var(--ink); }
+.book__copy { justify-self: start; padding: 0; border: 0; background: none; font: inherit; font-size: .78rem; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.book__done .btn { width: 100%; justify-content: center; }
+.book__done-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line-2); }
+.book__done-list li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.book__done-list strong { font-family: var(--f-display); font-weight: 400; font-size: 1.15rem; color: var(--ink); }
+.book__done-list span { font-size: .8rem; color: var(--muted); }
+/* Noches ocupadas en los calendarios: tachadas, para que se entienda por qué no se pueden elegir */
+.flatpickr-day.is-taken { text-decoration: line-through; text-decoration-color: rgba(28, 24, 25, .4); }
+
 /* =====================================================================
    RESPONSIVE
    ===================================================================== */

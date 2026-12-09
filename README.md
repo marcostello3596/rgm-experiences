@@ -9,10 +9,16 @@ Sitio web de RGM: departamentos de alquiler temporario en Mendoza y experiencias
 - `experiencias/<slug>/`: ficha de cada experiencia (itinerario, qué incluye, info útil y consulta). El contenido está en `js/exp-detail.js`.
 - `propiedades/<slug>/`: ficha de cada departamento (galería, descripción, comodidades, ubicación, reseñas y consulta). El contenido está en `js/detail.js`; para sumar un departamento agregalo en `js/data.js` y `js/detail.js` y corré `python3 src/build.py`.
 
-Las consultas no tienen precios: el panel "Consultar" arma un mensaje y lo envía por WhatsApp al administrador (siempre en español, con el idioma del huésped indicado).
+## Precios y reservas online
+- Los precios, las noches ocupadas y la estadía mínima salen de Beds24 (lo que se edita en Tarifas del PMS) y los precios de las experiencias del catálogo del PMS, por `GET /api/public/stays` (guardado un minuto en el CDN).
+- Con las reservas online activas (PMS → Configuración → Reservas web), "Reservar" crea la reserva en Beds24 como pendiente (`POST /api/public/reserve`, código `WEB-XXXXXX`): bloquea las fechas, el huésped transfiere la seña (dólares o pesos al dólar del PMS) y manda el comprobante por WhatsApp. Al registrar la seña en el PMS queda confirmada; si no llega en el plazo, se cancela sola.
+- Las experiencias quedan como ventas pendientes en el PMS: el cupo se confirma por WhatsApp antes de pagar.
+- Sin reservas online (o un departamento sin precio en Beds24), el panel arma la consulta y la manda por WhatsApp al administrador, como antes (siempre en español, con el idioma del huésped indicado).
+- Cada departamento de `js/data.js` lleva `b24` (id de su habitación en Beds24) y cada experiencia `pms` (id en el catálogo del PMS).
+- Prueba del servidor con Beds24 y Supabase simulados: `cd admin-src && node scripts/public-check.mjs`.
 
 ## Editar contenido
-- `js/data.js`: número de WhatsApp del administrador, departamentos (capacidad, cochera, fechas ocupadas), extras, experiencias, testimonios, FAQ y galería.
+- `js/data.js`: número de WhatsApp del administrador, departamentos (capacidad, cochera, id de Beds24), extras, experiencias (id del PMS), testimonios, FAQ y galería.
 - `js/i18n.js`: todos los textos en ES / EN / PT.
 - `css/styles.css`: estilos base y componentes.
 - `css/v2.css`: sistema visual editorial (tipografías, botones, hero, secciones). Va después de styles.css.

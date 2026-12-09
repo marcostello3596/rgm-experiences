@@ -10,9 +10,9 @@
 <link rel="preload" href="fonts/gambarino-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/supreme-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/supreme-500.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/flatpickr.css?v=d119b412">
-<link rel="stylesheet" href="css/styles.css?v=d119b412">
-<link rel="stylesheet" href="css/v2.css?v=d119b412">
+<link rel="stylesheet" href="css/flatpickr.css?v=d6ad8629">
+<link rel="stylesheet" href="css/styles.css?v=d6ad8629">
+<link rel="stylesheet" href="css/v2.css?v=d6ad8629">
 <script>
   /* Pre-paint: idioma inicial + ocultar titulares hasta que SplitText los prepare */
   (function () {
@@ -212,14 +212,16 @@
     </div>
   </footer>
 
-  <!-- Panel de consulta (se envía por WhatsApp al administrador) -->
+  <!-- Panel de reserva: con las reservas online activas reserva en Beds24 (seña por transferencia) o pide experiencias;
+       si no, arma la consulta y la manda por WhatsApp al administrador (ver js/main.js, bloque "Panel de reserva") -->
   <dialog class="book" id="book" data-book-dialog data-lenis-prevent aria-labelledby="book-title">
     <form class="book__form" data-book-form data-lenis-prevent novalidate>
       <header class="book__head">
         <h2 class="h2 book__title" id="book-title" data-i18n-html="book.title">Armá tu <em>consulta</em></h2>
         <button type="button" class="book__close" data-book-close data-i18n-attr="aria-label:book.close"><span></span><span></span></button>
       </header>
-      <p class="muted book__lead" data-i18n="book.lead"></p>
+      <p class="muted book__lead" data-book-lead data-i18n="book.lead"></p>
+      <div class="book__done" data-book-done hidden aria-live="polite"></div>
 
       <div class="book__group">
         <label class="eyebrow" for="b-apt" data-i18n="book.apt">Departamento</label>
@@ -228,12 +230,12 @@
 
       <div class="book__stay" data-book-stay>
         <div class="book__group">
-          <label class="eyebrow" for="b-dates" data-i18n="book.dates">Fechas</label>
+          <label class="eyebrow" for="b-dates" data-book-dates-l data-i18n="book.dates">Fechas</label>
           <input id="b-dates" class="book__input book__dates" type="text" readonly data-i18n-attr="placeholder:book.datesPh">
           <div class="book__cal" data-book-cal></div>
         </div>
         <div class="book__group book__guests">
-          <span class="eyebrow" id="b-guests-l" data-i18n="book.guests">Huéspedes</span>
+          <span class="eyebrow" id="b-guests-l" data-book-guests-l data-i18n="book.guests">Huéspedes</span>
           <div class="stepper stepper--book" role="group" aria-labelledby="b-guests-l">
             <button type="button" data-book-step="-1" data-i18n-attr="aria-label:search.less">−</button>
             <output data-book-guests>2</output>
@@ -243,6 +245,7 @@
         </div>
       </div>
       <p class="book__warn" data-book-busy hidden data-i18n="book.busy"></p>
+      <div class="book__sum" data-book-sum hidden></div>
 
       <fieldset class="book__group" data-book-extras-wrap>
         <legend class="eyebrow" data-i18n="book.extras">Extras para tu estadía</legend>
@@ -260,20 +263,30 @@
           <input id="b-name" class="book__input" name="name" autocomplete="name" required>
         </div>
         <div class="book__group">
-          <label class="eyebrow" for="b-phone" data-i18n="book.phone">Teléfono</label>
+          <label class="eyebrow" for="b-phone" data-book-phone-l data-i18n="book.phone">Teléfono</label>
           <input id="b-phone" class="book__input" name="phone" type="tel" autocomplete="tel">
         </div>
       </div>
+      <div class="book__group" data-book-email-wrap hidden>
+        <label class="eyebrow" for="b-email" data-i18n="book.email">Correo (opcional)</label>
+        <input id="b-email" class="book__input" name="email" type="email" autocomplete="email" maxlength="254">
+      </div>
+      <fieldset class="book__group" data-book-pay hidden>
+        <legend class="eyebrow" data-i18n="book.payIn">¿Cómo transferís la seña?</legend>
+        <div class="book__pay" data-book-pay-opts></div>
+      </fieldset>
+      <div class="book__hp" aria-hidden="true"><label>Web <input name="website" tabindex="-1" autocomplete="off"></label></div>
       <div class="book__group">
         <label class="eyebrow" for="b-notes" data-i18n="book.notes">Comentarios</label>
         <textarea id="b-notes" class="book__input" name="notes" rows="2" data-i18n-attr="placeholder:book.notesPh"></textarea>
       </div>
 
       <div class="book__foot">
+        <p class="book__note" data-book-note hidden></p>
         <p class="book__msg" role="status" data-book-msg></p>
-        <button type="submit" class="btn btn--wa">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 00-11.2 19.6L3 29l6.6-1.7A13 13 0 1016 3zm5.8 15.7c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 01-4.3-3.7c-.3-.6.3-.5.9-1.7a.6.6 0 000-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 00-.9.4 3.6 3.6 0 00-1.1 2.7 6.3 6.3 0 001.3 3.3 14.4 14.4 0 005.5 4.9c2 .9 2.8.9 3.8.8a3.3 3.3 0 002.2-1.5 2.7 2.7 0 00.2-1.5c-.1-.2-.3-.3-.7-.5z"/></svg>
-          <span data-i18n="book.send">Enviar consulta por WhatsApp</span>
+        <button type="submit" class="btn btn--wa" data-book-submit>
+          <svg viewBox="0 0 32 32" aria-hidden="true" data-book-wa-icon><path d="M16 3a13 13 0 00-11.2 19.6L3 29l6.6-1.7A13 13 0 1016 3zm5.8 15.7c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 01-4.3-3.7c-.3-.6.3-.5.9-1.7a.6.6 0 000-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 00-.9.4 3.6 3.6 0 00-1.1 2.7 6.3 6.3 0 001.3 3.3 14.4 14.4 0 005.5 4.9c2 .9 2.8.9 3.8.8a3.3 3.3 0 002.2-1.5 2.7 2.7 0 00.2-1.5c-.1-.2-.3-.3-.7-.5z"/></svg>
+          <span data-book-submit-label data-i18n="book.send">Enviar consulta por WhatsApp</span>
         </button>
       </div>
     </form>
@@ -300,11 +313,11 @@
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/es.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/pt.js"></script>
-<script src="js/i18n.js?v=d119b412"></script>
-<script src="js/data.js?v=d119b412"></script>
-<script src="js/map-data.js?v=d119b412"></script>
-<script src="js/detail.js?v=d119b412"></script>
-<script src="js/exp-detail.js?v=d119b412"></script>
-<script src="js/main.js?v=d119b412"></script>
+<script src="js/i18n.js?v=d6ad8629"></script>
+<script src="js/data.js?v=d6ad8629"></script>
+<script src="js/map-data.js?v=d6ad8629"></script>
+<script src="js/detail.js?v=d6ad8629"></script>
+<script src="js/exp-detail.js?v=d6ad8629"></script>
+<script src="js/main.js?v=d6ad8629"></script>
 </body>
 </html>

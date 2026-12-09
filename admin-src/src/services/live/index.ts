@@ -380,7 +380,9 @@ export const liveServices: Services = {
       const balance = totalOf(r.breakdown) - paidOf(r.id, d.payments);
       if (input.amount > balance + 0.005) throw new DomainError(`El importe supera el saldo pendiente (${money(balance, r.currency)}).`);
       const description = paymentDescription(input.method, input.note, input.date !== today() ? input.date : undefined);
-      await beds24.write('/bookings', [{ id: b24Number(r.id), invoiceItems: [{ type: 'payment', qty: 1, amount: input.amount, description }] }]);
+      // Reserva de la página web esperando la seña: al registrar el pago queda confirmada.
+      const confirmWeb = r.channel === 'web' && r.status === 'pending';
+      await beds24.write('/bookings', [{ id: b24Number(r.id), ...(confirmWeb ? { status: 'confirmed' } : {}), invoiceItems: [{ type: 'payment', qty: 1, amount: input.amount, description }] }]);
       await after(['bookings'], null);
       const mine = current!.payments.filter((p) => p.reservationId === r.id);
       return clone(mine[mine.length - 1]);

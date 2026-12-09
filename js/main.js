@@ -35,8 +35,215 @@
   function aptLabel(a) { return a.kind === 'house' ? t('apts.prefixHouse') + ' ' + a.name : a.name; }
   function fmtRooms(n) { return n === 0 ? t('apts.studio') : fmtNum(n); }
   function fmtSleeps(a) { return a.sleepsLabel || fmtNum(a.sleeps); }
-  function maxGuests(a) { return a && a.sleeps ? a.sleeps : 12; }
+  function maxGuests(a) { var s = a && a._stay; return s && s.maxGuests ? s.maxGuests : a && a.sleeps ? a.sleeps : 12; }
   function waLink(text) { return 'https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(text); }
+
+  /* ================= Precios y disponibilidad en vivo (Beds24 + PMS) =================
+   * /api/public/stays trae, por departamento, qué noches están libres, el precio de cada noche y la estadía
+   * mínima (Beds24: lo que se edita en Tarifas del PMS), los precios de las experiencias (catálogo del PMS)
+   * y si las reservas online están activas. Si no responde, la web sigue con las consultas por WhatsApp. */
+  function locale() { return lang === 'en' ? 'en-US' : lang === 'pt' ? 'pt-BR' : 'es-AR'; }
+  function money(n, cur) {
+    var dec = Math.round(n * 100) % 100 ? 2 : 0;
+    var v = Number(n).toLocaleString(locale(), { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    return cur === 'ARS' ? (lang === 'en' ? 'ARS ' : '$ ') + v : 'US$ ' + v;
+  }
+  function isoOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function isoAdd(iso, n) { var p = iso.split('-'); return isoOf(new Date(+p[0], +p[1] - 1, +p[2] + n)); }
+  function dmy(iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4); }
+  function nightsLabel(n) { return n === 1 ? t('nights.1') : t('nights.n', { n: n }); }
+
+  var LIVE = (function () {
+    var api = { ready: false, booking: null, listeners: [] }, expPrices = {};
+    var norm = function (x) { return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+    function decode(rle) { var out = []; (rle || []).forEach(function (r) { for (var i = 0; i < r[1]; i++) out.push(r[0]); }); return out; }
+    function stay(raw, start) {
+      var price = decode(raw.price), min = decode(raw.minStay), open = raw.open || '', noIn = {}, noOut = {};
+      (raw.noIn || []).forEach(function (x) { noIn[x] = 1; });
+      (raw.noOut || []).forEach(function (x) { noOut[x] = 1; });
+      var t0 = Date.parse(start + 'T12:00:00Z');
+      var idx = function (iso) { return Math.round((Date.parse(iso + 'T12:00:00Z') - t0) / 864e5); };
+      var s = {
+        roomId: raw.roomId, maxGuests: raw.maxGuests || null, cleaning: raw.cleaning || 0, currency: raw.currency || 'USD',
+        free: function (iso) { var i = idx(iso); return i >= 0 && open.charAt(i) === '1'; },
+        price: function (iso) { var i = idx(iso); return i >= 0 && i < price.length ? price[i] : null; },
+        minAt: function (iso) { var i = idx(iso); return (i >= 0 && min[i]) || 1; },
+        noIn: function (iso) { return !!noIn[iso]; },
+        noOut: function (iso) { return !!noOut[iso]; },
+        anyFree: open.indexOf('1') > -1, anySellable: false, from: null
+      };
+      s.sellable = function (iso) { return s.free(iso) && s.price(iso) > 0; };
+      // Primera noche que ya no se puede usar después de `iso`: es el último día posible de salida.
+      s.firstStop = function (iso, sell) {
+        for (var k = 0, d = isoAdd(iso, 1); k < 400; k++, d = isoAdd(d, 1)) if (!(sell ? s.sellable(d) : s.free(d))) return d;
+        return null;
+      };
+      // "Desde": la noche libre más barata de los próximos tres meses (o del año, si no hay).
+      var best = null, soon = null;
+      for (var i = 0; i < open.length; i++) {
+        if (open.charAt(i) !== '1' || !(price[i] > 0)) continue;
+        s.anySellable = true;
+        if (best === null || price[i] < best) best = price[i];
+        if (i < 92 && (soon === null || price[i] < soon)) soon = price[i];
+      }
+      s.from = soon !== null ? soon : best;
+      return s;
+    }
+    function apply(data) {
+      api.booking = data.booking || null;
+      var list = data.stays || [], byId = {};
+      list.forEach(function (x) { byId[x.roomId] = x; });
+      APTS.forEach(function (a) {
+        var raw = a.b24 ? byId[a.b24] : null;
+        if (!raw) raw = list.filter(function (x) { return [norm(x.name), norm(x.property)].some(function (y) { return y === norm(a.name) || y === norm('casa ' + a.name); }); })[0];
+        a._stay = raw ? stay(raw, data.start) : null;
+      });
+      expPrices = {};
+      (data.experiences || []).forEach(function (e) { expPrices[e.id] = e; });
+      api.ready = true;
+      api.listeners.forEach(function (f) { try { f(); } catch (e) { if (window.console) console.error(e); } });
+    }
+    function load(fresh, done) {
+      if (location.protocol === 'file:' || !window.fetch) return;
+      fetch('/api/public/stays' + (fresh ? '?t=' + Date.now() : ''), { headers: { accept: 'application/json' }, credentials: 'omit' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) { if (data && data.ok) apply(data); if (done) done(); })
+        .catch(function () { if (done) done(); /* sin servidor: consultas por WhatsApp */ });
+    }
+    api.stay = function (a) { return a && a._stay ? a._stay : null; };
+    /** Se reserva online: reservas activas, habitación en Beds24 y al menos una noche libre con precio. */
+    api.bookable = function (a) { var s = api.stay(a); return !!(api.ready && api.booking && api.booking.enabled && s && s.anySellable); };
+    /** Hay datos de ocupación confiables (una habitación cerrada todo el año se toma como sin cargar). */
+    api.knowsFree = function (a) { var s = api.stay(a); return !!(api.ready && s && s.anyFree); };
+    api.canRequest = function () { return !!(api.ready && api.booking && api.booking.enabled); };
+    api.exp = function (x) { return x && x.pms && expPrices[x.pms] ? expPrices[x.pms] : null; };
+    api.onReady = function (f) { api.listeners.push(f); if (api.ready) f(); };
+    api.reload = function (done) { load(true, done); };
+    /** Precio y validación de una estadía (misma cuenta que hace el servidor al reservar). */
+    api.quote = function (a, d, guests) {
+      var s = api.stay(a), b = api.booking;
+      if (!s || !b || !d || d.length !== 2) return null;
+      var a0 = isoOf(d[0]), b0 = isoOf(d[1]);
+      var n = Math.round((Date.parse(b0 + 'T12:00:00Z') - Date.parse(a0 + 'T12:00:00Z')) / 864e5);
+      if (n < 1) return { err: 'dates' };
+      var sum = 0;
+      for (var i = 0, x = a0; i < n; i++, x = isoAdd(x, 1)) {
+        if (!s.free(x)) return { err: 'unavailable' };
+        if (!(s.price(x) > 0)) return { err: 'no_price' };
+        sum += s.price(x);
+      }
+      if (s.noIn(a0)) return { err: 'no_checkin' };
+      if (s.noOut(b0)) return { err: 'no_checkout' };
+      if (n < s.minAt(a0)) return { err: 'min_stay', n: s.minAt(a0) };
+      if (b.maxNights && n > b.maxNights) return { err: 'too_long', n: b.maxNights };
+      if (guests && s.maxGuests && guests > s.maxGuests) return { err: 'guests', n: s.maxGuests };
+      var total = Math.round((sum + s.cleaning) * 100) / 100;
+      return {
+        nights: n, accommodation: Math.round(sum * 100) / 100, cleaning: s.cleaning, total: total, currency: s.currency,
+        pct: b.depositPct, deposit: b.depositPct >= 100 ? total : Math.ceil(total * b.depositPct / 100), arrival: a0, departure: b0
+      };
+    };
+    load(false);
+    return api;
+  })();
+
+  var ERR = {
+    dates: 'book.errDates', unavailable: 'book.errUnavailable', no_price: 'book.errNoPrice', min_stay: 'book.errMinStay', guests: 'book.errGuests',
+    no_checkin: 'book.errNoCheckin', no_checkout: 'book.errNoCheckout', too_long: 'book.errTooLong', currency: 'book.errCurrency',
+    phone: 'book.errPhone', email: 'book.errEmail', name: 'book.errName', exp_date: 'book.errDate', nothing: 'book.errNothing',
+    closed: 'book.errClosed', busy: 'book.errClosed', room: 'book.errClosed', too_far: 'book.errClosed', rate: 'book.errRate'
+  };
+  function errText(code, info) { return t(ERR[code] || 'book.errServer', { n: info && info.n ? info.n : '' }); }
+
+  /** "Desde US$ 65 / noche" (sólo si Beds24 tiene precio para alguna noche libre). */
+  function aptRate(a) { var s = LIVE.stay(a); return s && s.from ? t('price.fromNight', { p: money(s.from, s.currency) }) : ''; }
+  /** Precio de una experiencia según el catálogo del PMS: "US$ 60 por persona", "Desde US$ 45 por persona", "Precio a convenir". */
+  function expRate(x) {
+    var e = LIVE.exp(x); if (!e) return '';
+    var prices = [e.price].concat((e.options || []).map(function (o) { return o.price; })).filter(function (p) { return p > 0; });
+    if (!prices.length) return t('price.agree');
+    var min = Math.min.apply(null, prices);
+    var txt = t(e.unit === 'group' ? 'price.group' : e.unit === 'day' ? 'price.day' : 'price.person', { p: money(min, e.currency) });
+    var varies = e.unit === 'day' || prices.some(function (p) { return p !== min; });
+    return varies ? t('price.from', { p: txt }) : txt;
+  }
+  /** Detalle de una estadía: alojamiento, limpieza, total, seña y resto. */
+  function sumHTML(q) {
+    var row = function (l, v, cls) { return '<div class="book__sum-row' + (cls ? ' ' + cls : '') + '"><span>' + esc(l) + '</span><span>' + esc(v) + '</span></div>'; };
+    return row(t('book.sumStay', { n: nightsLabel(q.nights) }), money(q.accommodation, q.currency)) +
+      (q.cleaning > 0 ? row(t('book.sumCleaning'), money(q.cleaning, q.currency)) : '') +
+      row(t('book.sumTotal'), money(q.total, q.currency), 'is-total') +
+      (q.pct >= 100 ? row(t('book.sumFull'), money(q.total, q.currency), 'is-deposit')
+        : row(t('book.sumDeposit', { pct: q.pct }), money(q.deposit, q.currency), 'is-deposit') + row(t('book.sumRest'), money(Math.round((q.total - q.deposit) * 100) / 100, q.currency)));
+  }
+  /**
+   * Días que no se pueden elegir en un calendario de estadía. Con datos de Beds24: las noches ocupadas
+   * (y sin precio, si se reserva online). Elegida la llegada, se puede salir hasta la primera noche ocupada.
+   * La estadía mínima no se marca acá: flatpickr no deja cruzar un día deshabilitado dentro de un rango,
+   * así que se avisa abajo del calendario. Sin datos en vivo: las fechas de `booked` de data.js.
+   */
+  function stayDisabler(getApt, getFp) {
+    return function (date) {
+      var a = getApt(), fpi = getFp();
+      if (!a) return false;
+      var iso = isoOf(date), sel = fpi ? fpi.selectedDates : [];
+      if (fpi && fpi._rgmAllow && fpi._rgmAllow[iso]) return false;
+      if (LIVE.knowsFree(a)) {
+        var s = LIVE.stay(a), sell = LIVE.bookable(a);
+        if (sel.length === 1) {
+          var start = isoOf(sel[0]);
+          if (iso <= start) return iso !== start;
+          var stop = s.firstStop(start, sell);
+          return stop ? iso > stop : false;
+        }
+        if (sel.length === 2 && iso === isoOf(sel[1])) return false;
+        return sell ? !s.sellable(iso) || s.noIn(iso) : !s.free(iso);
+      }
+      return (a.booked || []).some(function (r) { return iso >= r[0] && iso < r[1]; });
+    };
+  }
+  /** Tacha en el calendario las noches ocupadas (no los días pasados ni los que quedan afuera del rango elegido). */
+  function takenMarker(getApt) {
+    return function (dObj, dStr, fpi, day) {
+      var a = getApt(); if (!a || !day.dateObj) return;
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      if (day.dateObj < today) return;
+      var iso = isoOf(day.dateObj);
+      var taken = LIVE.knowsFree(a) ? !LIVE.stay(a).free(iso) : (a.booked || []).some(function (r) { return iso >= r[0] && iso < r[1]; });
+      if (taken) day.classList.add('is-taken');
+    };
+  }
+  /** Carga fechas en un calendario aunque la de salida sea una noche ocupada (se puede salir ese día). */
+  function setStayDates(fpi, d) {
+    if (!fpi) return;
+    if (!d || !d.length) { fpi.clear(); return; }
+    fpi._rgmAllow = {};
+    d.forEach(function (x) { fpi._rgmAllow[isoOf(x)] = 1; });
+    fpi.setDate(fpi.config.mode === 'single' ? d[0] : d, false);
+    fpi._rgmAllow = null;
+    fpi.redraw();
+  }
+  /** Completa los precios de las tarjetas (departamentos y experiencias) y los botones Reservar/Consultar. */
+  function fillRates() {
+    var dates = PAGE === 'props' && typeof filterDates !== 'undefined' ? filterDates : [];
+    $$('[data-rate-apt]').forEach(function (el) {
+      var a = APTS[+el.getAttribute('data-rate-apt')], txt = aptRate(a), off = false;
+      if (dates.length === 2 && LIVE.stay(a)) {
+        var q = LIVE.quote(a, dates);
+        if (q && !q.err) txt = t('price.stay', { p: money(q.total, q.currency), n: nightsLabel(q.nights) });
+        else if (q && q.err === 'unavailable' && LIVE.knowsFree(a)) { txt = t('price.unavail'); off = true; }
+      }
+      el.textContent = txt; el.hidden = !txt; el.classList.toggle('rate--off', off);
+    });
+    $$('[data-rate-exp]').forEach(function (el) {
+      var txt = expRate(EXPS[+el.getAttribute('data-rate-exp')]);
+      el.textContent = txt; el.hidden = !txt;
+    });
+    $$('[data-cta-apt]').forEach(function (b) {
+      var label = t(LIVE.bookable(APTS[+b.getAttribute('data-cta-apt')]) ? 'props.ctaLive' : 'props.cta');
+      if (b.textContent !== label) b.textContent = label;
+    });
+  }
 
   function applyStatic() {
     $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n'), { n: APTS.length }); });
@@ -119,6 +326,7 @@
         '<dl class="facts"><div><dt>' + t('apts.bedrooms') + '</dt><dd>' + fmtRooms(a.bedrooms) + '</dd></div>' +
         '<div><dt>' + t('apts.baths') + '</dt><dd>' + fmtNum(a.baths) + '</dd></div>' +
         '<div><dt>' + t('apts.sleeps') + '</dt><dd>' + fmtSleeps(a) + '</dd></div></dl>' +
+        '<p class="rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
         '<a class="link-cta" href="' + aptURL(a) + '">' + t('apts.cta') + ' ' + ARR + '</a>' +
         '</article>';
     }).join('');
@@ -179,6 +387,7 @@
           '<p class="wcard__n"><span>' + pad(k + 1) + '</span>' + esc(aptFacts(a)) + '</p>' +
           '<h3 class="wcard__name"><a href="' + aptURL(a) + '">' + aptPrefix(a) + ' <em>' + esc(a.name) + '</em></a></h3>' +
           '<p class="wcard__tag">' + esc(L(a.tag)) + '</p>' +
+          '<p class="rate wcard__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
           '<ul class="wcard__walk" aria-label="' + esc(t('where.walk')) + '">' + walkList(c) + '</ul>' +
         '</div></li>';
     }).join('');
@@ -190,6 +399,7 @@
         '<div class="wcar__body">' +
           '<p class="wcar__n"><span>' + pad(k + 1) + '</span>' + esc(aptFacts(a)) + '</p>' +
           '<h3 class="wcar__name"><a href="' + aptURL(a) + '"><span class="sr-only">' + aptPrefix(a) + ' </span><em>' + esc(a.name) + '</em></a></h3>' +
+          '<p class="rate wcar__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
           '<ul class="wcar__walk" aria-label="' + esc(t('where.walk')) + '">' + walkList(c, true) + '</ul>' +
         '</div></li>';
     }).join('');
@@ -209,6 +419,7 @@
         '<a class="xcard__img" href="' + expURL(e) + '" tabindex="-1" aria-hidden="true" data-cursor="cur.view"><img decoding="async" src="' + sm(e.img) + '" alt="" loading="lazy"><span class="xcard__n">' + pad(i + 1) + '</span></a>' +
         '<div class="xcard__body"><h3 class="xcard__name"><a href="' + expURL(e) + '">' + esc(L(e.name)) + '</a></h3>' +
         '<p class="xcard__meta">' + esc(L(e.place)) + '<br>' + esc(L(e.duration)) + '</p>' +
+        '<p class="rate xcard__rate" data-rate-exp="' + i + '" hidden></p>' +
         '<button type="button" class="xcard__add" data-book-exp-i="' + i + '" aria-label="' + esc(t('exp.book') + ': ' + L(e.name)) + '">+</button></div>' +
         '</li>';
     }).join('');
@@ -284,6 +495,7 @@
     if (expSlider) expSlider.refresh();
     if (marquee) marquee.refresh();
     if (fp) { fp.set('locale', lang === 'en' ? 'default' : lang); if (fp.altInput) fp.altInput.placeholder = fp.input.getAttribute('placeholder') || t('search.datesPh'); if (fp.selectedDates.length) fp.setDate(fp.selectedDates, false); }
+    fillRates();
     rollify(); cursorTargets();
     if (typeof hero2 !== 'undefined' && hero2) hero2.fit();
     if (typeof introFx !== 'undefined' && introFx) introFx.split();
@@ -518,7 +730,13 @@
   /* ================= Listado de departamentos (/propiedades) ================= */
   function nightsBetween(a, b) { return Math.round((b - a) / 864e5); }
   function isFree(apt, d) {
-    if (!d.length || !apt.booked) return true;
+    if (!d.length) return true;
+    if (LIVE.knowsFree(apt)) {
+      var s = LIVE.stay(apt);
+      for (var x = isoOf(d[0]), end = isoOf(d[1]); x < end; x = isoAdd(x, 1)) if (!s.free(x)) return false;
+      return true;
+    }
+    if (!apt.booked) return true;
     return !apt.booked.some(function (r) {
       var bs = parseISO(r[0]), be = parseISO(r[1]);
       return d[0] < be && d[1] > bs; // se superponen
@@ -530,7 +748,7 @@
     var f = function (x) { return x.toLocaleDateString(loc, { day: 'numeric', month: 'short' }); };
     return f(d[0]) + ' — ' + f(d[1]);
   }
-  function applyFilters() {
+  function applyFilters(quiet) {
     var grid = $('[data-props-grid]'); if (!grid) return;
     var d = filterDates;
     // Siempre se muestran todos: primero los que coinciden con la búsqueda.
@@ -553,7 +771,8 @@
             a.baths != null ? fmtNum(a.baths) + ' ' + t(a.baths === 1 ? 'apts.bath1' : 'apts.baths').toLowerCase() : '',
             a.sleeps ? t('props.upTo', { n: a.sleeps }) : ''
           ].filter(Boolean).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
-          '<div class="prop__foot"><a class="btn btn--outline btn--small-inline" href="' + aptURL(a) + '">' + t(a.kind === 'house' ? 'apt.viewHouse' : 'apt.view') + '</a><button type="button" class="btn btn--small-inline" data-book-apt-i="' + APTS.indexOf(a) + '">' + t('props.cta') + '</button></div>' +
+          '<p class="rate prop__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
+          '<div class="prop__foot"><a class="btn btn--outline btn--small-inline" href="' + aptURL(a) + '">' + t(a.kind === 'house' ? 'apt.viewHouse' : 'apt.view') + '</a><button type="button" class="btn btn--small-inline" data-book-apt-i="' + APTS.indexOf(a) + '" data-cta-apt="' + APTS.indexOf(a) + '">' + t(LIVE.bookable(a) ? 'props.ctaLive' : 'props.cta') + '</button></div>' +
         '</div></article>';
     }).join('');
     $('[data-props-count]').textContent = list.length === 1 ? t('props.count1') : t('props.countN', { n: list.length });
@@ -563,6 +782,7 @@
     if (guestsFiltered) chips.push('<button type="button" class="chip" data-chip="guests" aria-label="' + t('props.removeChip') + '">' + (guests === 1 ? t('search.guest1') : t('search.guestN', { n: guests })) + ' <span aria-hidden="true">×</span></button>');
     $('[data-props-chips]').innerHTML = chips.join('');
     $$('.props__meta [data-props-clear]').forEach(function (b) { b.hidden = !chips.length; });
+    fillRates();
     rollify(); cursorTargets();
     // URL compartible
     try {
@@ -571,7 +791,7 @@
       if (guestsFiltered) qs.push('guests=' + guests);
       history.replaceState(null, '', location.pathname + (qs.length ? '?' + qs.join('&') : '') + location.hash);
     } catch (e) {}
-    if (gsap && !reduced && applyFilters._ran) gsap.from($$('.prop', grid), { y: 30, opacity: 0, duration: .7, stagger: .06, ease: 'power3.out' });
+    if (gsap && !reduced && applyFilters._ran && !quiet) gsap.from($$('.prop', grid), { y: 30, opacity: 0, duration: .7, stagger: .06, ease: 'power3.out' });
     applyFilters._ran = true;
     if (ST) ST.refresh();
   }
@@ -591,94 +811,260 @@
   });
 
 
-  /* ================= Panel de consulta → WhatsApp del administrador ================= */
+  /* ================= Panel de reserva =================
+   * Según lo elegido y la configuración del PMS (Configuración → Reservas web):
+   * - 'book': departamento que se reserva online → reserva pendiente en Beds24, seña por transferencia y
+   *   comprobante por WhatsApp. Las experiencias que se sumen quedan pedidas en el PMS.
+   * - 'request': sólo experiencias → quedan pedidas en el PMS; el cupo se confirma por WhatsApp antes de pagar.
+   * - 'consult': lo demás (reservas online apagadas, departamento sin precio en Beds24, sin servidor) →
+   *   arma el mensaje y abre WhatsApp, como antes. */
   var EXTRAS = window.RGM_EXTRAS || [];
+  var EXP_OPTS = window.RGM_EXP_OPTIONS || {};
   var LANG_NAMES = { es: 'Español', en: 'Inglés', pt: 'Portugués' };
+  var WA_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 00-11.2 19.6L3 29l6.6-1.7A13 13 0 1016 3zm5.8 15.7c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 01-4.3-3.7c-.3-.6.3-.5.9-1.7a.6.6 0 000-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 00-.9.4 3.6 3.6 0 00-1.1 2.7 6.3 6.3 0 001.3 3.3 14.4 14.4 0 005.5 4.9c2 .9 2.8.9 3.8.8a3.3 3.3 0 002.2-1.5 2.7 2.7 0 00.2-1.5c-.1-.2-.3-.3-.7-.5z"/></svg>';
+  function optLabel(o) { return EXP_OPTS[o.id] ? L(EXP_OPTS[o.id]) : o.name; }
+  function whenLocal(iso) {
+    try { return new Date(iso).toLocaleString(locale(), { timeZone: 'America/Argentina/Mendoza', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return new Date(iso).toLocaleString(); }
+  }
   var booking = (function () {
     var dlg = $('[data-book-dialog]'); if (!dlg) return null;
-    var form = $('[data-book-form]', dlg), sel = $('[data-book-apt]', dlg);
-    var st = { apt: -1, guests: 2, extras: {}, exps: {} }, bfp = null;
+    var form = $('[data-book-form]', dlg), sel = $('[data-book-apt]', dlg), doneBox = $('[data-book-done]', dlg);
+    var st = { apt: -1, guests: 2, extras: {}, exps: {}, opts: {}, pay: null, busy: false };
+    var bfp = null, calMode = null;
     var fmtDay = function (d) { return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
 
-    if (window.flatpickr) {
-      bfp = flatpickr('#b-dates', {
-        mode: 'range', minDate: 'today', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j M Y',
-        locale: lang === 'en' ? 'default' : lang, disableMobile: true, inline: true, appendTo: $('[data-book-cal]', dlg),
-        showMonths: 1, onChange: function () { checkBusy(); }
-      });
-    }
     function apt() { return st.apt > -1 ? APTS[st.apt] : null; }
+    function chosen() { return Object.keys(st.exps).filter(function (k) { return st.exps[k]; }).map(Number); }
+    function mode() {
+      var a = apt(), ex = chosen();
+      if (a) return LIVE.bookable(a) ? 'book' : 'consult';
+      if (!LIVE.canRequest()) return 'consult';
+      if (!ex.length) return 'book';
+      return ex.every(function (i) { return LIVE.exp(EXPS[i]); }) ? 'request' : 'consult';
+    }
+    function dates() { return bfp ? bfp.selectedDates : []; }
+
+    // El calendario es de rango (estadía) o de un día (experiencias): se rehace al cambiar.
+    function makeCal(kind) {
+      if (!window.flatpickr || calMode === kind) return;
+      var keep = bfp ? bfp.selectedDates.slice() : [];
+      if (bfp) bfp.destroy();
+      $('[data-book-cal]', dlg).innerHTML = '';
+      calMode = kind;
+      bfp = flatpickr('#b-dates', {
+        mode: kind, minDate: 'today', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j M Y',
+        locale: lang === 'en' ? 'default' : lang, disableMobile: true, inline: true, appendTo: $('[data-book-cal]', dlg), showMonths: 1,
+        disable: kind === 'range' ? [stayDisabler(apt, function () { return bfp; })] : [],
+        onDayCreate: kind === 'range' ? takenMarker(apt) : null,
+        onChange: function () { if (calMode === 'range' && bfp) bfp.redraw(); refresh(); }
+      });
+      if (keep.length) setStayDates(bfp, kind === 'single' ? [keep[0]] : keep.length === 2 ? keep : []);
+    }
+
     function render() {
       sel.innerHTML = '<option value="-1">' + t('book.noApt') + '</option>' +
         APTS.map(function (a, i) { return '<option value="' + i + '">' + aptLabel(a) + ' — ' + (function (z) { var f = CFG.zones.filter(function (x) { return x.es === z; })[0]; return f ? L(f) : z; })(a.zone) + '</option>'; }).join('');
       sel.value = String(st.apt);
       var a = apt();
-      $('[data-book-stay]', dlg).hidden = false;
-      // extras (cochera sólo si el depto tiene)
+      // extras (cochera sólo si el depto tiene): se piden, no se cobran acá
       var list = EXTRAS.filter(function (x) { return x.requires !== 'parking' || (a && a.parking); });
       Object.keys(st.extras).forEach(function (id) { if (!list.some(function (x) { return x.id === id; })) delete st.extras[id]; });
-      $('[data-book-extras-wrap]', dlg).hidden = !a;
       $('[data-book-extras]', dlg).innerHTML = list.map(function (x) {
         return '<label class="check"><input type="checkbox" value="' + x.id + '"' + (st.extras[x.id] ? ' checked' : '') + ' data-book-extra><span>' + L(x.label) + '</span></label>';
       }).join('');
       $('[data-book-exps]', dlg).innerHTML = EXPS.map(function (e, i) {
-        return '<label class="check check--exp"><input type="checkbox" value="' + i + '"' + (st.exps[i] ? ' checked' : '') + ' data-book-exp>' +
-          '<img decoding="async" src="' + sm(e.img) + '" alt="" loading="lazy"><span><strong>' + L(e.name) + '</strong><small>' + L(e.duration) + ' · ' + L(e.place) + '</small></span></label>';
+        var p = LIVE.exp(e), rate = expRate(e), opts = p && p.options && p.options.length ? p.options : null;
+        if (opts && !opts.some(function (o) { return o.id === st.opts[i]; })) st.opts[i] = opts[0].id;
+        return '<div class="book__exp"><label class="check check--exp"><input type="checkbox" value="' + i + '"' + (st.exps[i] ? ' checked' : '') + ' data-book-exp>' +
+          '<img decoding="async" src="' + sm(e.img) + '" alt="" loading="lazy"><span><strong>' + esc(L(e.name)) + '</strong><small>' + esc(L(e.duration)) + ' · ' + esc(L(e.place)) + '</small>' +
+          (rate ? '<small class="book__exp-rate">' + esc(rate) + '</small>' : '') + '</span></label>' +
+          (opts ? '<select class="book__select book__opt" data-book-opt="' + i + '" aria-label="' + esc(t('x.option') + ' · ' + L(e.name)) + '"' + (st.exps[i] ? '' : ' hidden') + '>' +
+            opts.map(function (o) { return '<option value="' + esc(o.id) + '"' + (st.opts[i] === o.id ? ' selected' : '') + '>' + esc(optLabel(o)) + (o.price > 0 ? ' · ' + esc(money(o.price, p.currency)) : '') + '</option>'; }).join('') + '</select>' : '') +
+          '</div>';
       }).join('');
-      if (a && st.guests > maxGuests(a)) st.guests = maxGuests(a);
+      if (bfp) { bfp.set('locale', lang === 'en' ? 'default' : lang); if (bfp.selectedDates.length) setStayDates(bfp, bfp.selectedDates.slice()); }
+      refresh();
+    }
+
+    // Lo que cambia con cada elección (sin rehacer las listas)
+    function refresh() {
+      var m = mode(), a = apt(), b = LIVE.booking;
+      makeCal(m === 'request' ? 'single' : 'range');
+      form.classList.toggle('is-live', m !== 'consult');
+      $('#book-title', dlg).innerHTML = t(m === 'book' ? 'book.titleLive' : m === 'request' ? 'book.titleReq' : 'book.title');
+      $('[data-book-lead]', dlg).textContent = t(m === 'book' ? 'book.leadLive' : m === 'request' ? 'book.leadReq' : 'book.lead');
+      $('[data-book-dates-l]', dlg).textContent = t(m === 'request' ? 'book.date' : 'book.dates');
+      if (bfp && bfp.altInput) bfp.altInput.placeholder = t(m === 'request' ? 'book.datePh' : 'book.datesPh');
+      $('[data-book-guests-l]', dlg).textContent = t(m === 'request' ? 'book.people' : 'book.guests');
+      $('[data-book-phone-l]', dlg).textContent = t(m === 'consult' ? 'book.phone' : 'book.phoneReq');
+      $('[data-book-email-wrap]', dlg).hidden = m === 'consult';
+      $('[data-book-extras-wrap]', dlg).hidden = !a;
+      var max = a ? maxGuests(a) : 30;
+      if (st.guests > max) st.guests = max;
       $('[data-book-guests]', dlg).textContent = st.guests;
-      $('[data-book-max]', dlg).textContent = a && a.sleeps ? t('book.maxGuests', { n: a.sleeps }) : '';
-      if (bfp) { bfp.set('locale', lang === 'en' ? 'default' : lang); if (bfp.altInput) bfp.altInput.placeholder = t('book.datesPh'); if (bfp.selectedDates.length) bfp.setDate(bfp.selectedDates, false); }
-      checkBusy();
+      $('[data-book-max]', dlg).textContent = a && a.sleeps ? t('book.maxGuests', { n: maxGuests(a) }) : '';
+      $$('[data-book-opt]', dlg).forEach(function (s2) { s2.hidden = !st.exps[s2.getAttribute('data-book-opt')]; });
+
+      var d = dates();
+      $('[data-book-busy]', dlg).hidden = !(m === 'consult' && a && d.length === 2 && !isFree(a, d));
+      var sum = $('[data-book-sum]', dlg), q = null;
+      sum.classList.remove('is-error');
+      if (m === 'book' && a && d.length === 2) {
+        q = LIVE.quote(a, d, st.guests);
+        if (q && !q.err) sum.innerHTML = sumHTML(q);
+        else { sum.textContent = q ? errText(q.err, q) : ''; sum.classList.add('is-error'); }
+        sum.hidden = !q;
+      } else if (m === 'book' && a && d.length === 1 && LIVE.stay(a).minAt(isoOf(d[0])) > 1) {
+        sum.textContent = t('book.minStay', { n: LIVE.stay(a).minAt(isoOf(d[0])) });
+        sum.hidden = false;
+      } else sum.hidden = true;
+
+      // Moneda de la seña: dólares o pesos (al dólar del PMS)
+      var pay = $('[data-book-pay]', dlg), cur = (b && b.currencies) || [];
+      if (m === 'book' && q && !q.err && cur.length) {
+        if (cur.indexOf(st.pay) < 0) st.pay = cur[0];
+        $('[data-book-pay-opts]', dlg).innerHTML = cur.map(function (c) {
+          var amount = c === 'ARS' ? Math.ceil(q.deposit * b.arsRate / 100) * 100 : q.deposit;
+          return '<label class="book__payopt"><input type="radio" name="pay" value="' + c + '"' + (st.pay === c ? ' checked' : '') + ' data-book-payc>' +
+            '<span><strong>' + esc(money(amount, c)) + '</strong><small>' + esc(t(c === 'ARS' ? 'book.payARS' : 'book.payUSD')) +
+            (c === 'ARS' ? ' · ' + esc(t('book.payRate', { r: money(b.arsRate, 'ARS') })) : '') + '</small></span></label>';
+        }).join('');
+        pay.hidden = false;
+      } else pay.hidden = true;
+
+      var note = $('[data-book-note]', dlg);
+      note.textContent = m === 'book' ? (b && b.holdHours > 0 ? t('book.holdNote', { h: b.holdHours }) : t('book.holdNoteOpen')) : m === 'request' ? t('book.reqNote') : '';
+      note.hidden = m === 'consult';
+      var btn = $('[data-book-submit]', dlg);
+      btn.classList.toggle('btn--wa', m === 'consult');
+      $('[data-book-wa-icon]', dlg).style.display = m === 'consult' ? '' : 'none';
+      $('[data-book-submit-label]', dlg).textContent = st.busy ? t('book.sending') : t(m === 'book' ? 'book.reserve' : m === 'request' ? 'book.request' : 'book.send');
+      btn.disabled = st.busy;
     }
-    function checkBusy() {
-      var a = apt(), d = bfp ? bfp.selectedDates : [];
-      $('[data-book-busy]', dlg).hidden = !(a && d.length === 2 && !isFree(a, d));
-    }
+
     sel.addEventListener('change', function () { st.apt = parseInt(sel.value, 10); render(); });
     $$('[data-book-step]', dlg).forEach(function (b) {
       b.addEventListener('click', function () {
         var a = apt(), max = a ? maxGuests(a) : 30;
         st.guests = Math.max(1, Math.min(max, st.guests + parseInt(b.getAttribute('data-book-step'), 10)));
-        $('[data-book-guests]', dlg).textContent = st.guests;
+        refresh();
       });
     });
     dlg.addEventListener('change', function (e) {
-      if (e.target.hasAttribute('data-book-extra')) st.extras[e.target.value] = e.target.checked;
-      if (e.target.hasAttribute('data-book-exp')) st.exps[e.target.value] = e.target.checked;
+      var el = e.target;
+      if (el.hasAttribute('data-book-extra')) st.extras[el.value] = el.checked;
+      if (el.hasAttribute('data-book-exp')) { st.exps[el.value] = el.checked; refresh(); }
+      if (el.hasAttribute('data-book-opt')) st.opts[el.getAttribute('data-book-opt')] = el.value;
+      if (el.hasAttribute('data-book-payc')) st.pay = el.value;
     });
 
     function open(opts) {
       opts = opts || {};
       if (opts.apt !== undefined) st.apt = opts.apt;
-      if (opts.exp !== undefined) st.exps[opts.exp] = true;
-      // hereda fechas y huéspedes de la búsqueda
-      var d = opts.dates || ((fp && fp.selectedDates.length === 2) ? fp.selectedDates : filterDates);
-      if (bfp && d && d.length === 2 && (opts.dates || bfp.selectedDates.length !== 2)) bfp.setDate(d, false);
+      if (opts.exp !== undefined) { st.exps[opts.exp] = true; if (opts.option) st.opts[opts.exp] = opts.option; }
+      reset();
       st.guests = opts.guests || guests;
       $('[data-book-msg]', dlg).textContent = '';
       render();
+      // hereda fechas de la ficha o de la búsqueda
+      var d = opts.dates || ((fp && fp.selectedDates.length === 2) ? fp.selectedDates : filterDates);
+      if (bfp && d && d.length && (opts.dates || bfp.selectedDates.length < 2)) { setStayDates(bfp, calMode === 'single' ? [d[0]] : d.length === 2 ? d : []); refresh(); }
       dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
       if (lenis) lenis.stop();
       if (gsap && !reduced) gsap.fromTo(form, { xPercent: 12, opacity: 0 }, { xPercent: 0, opacity: 1, duration: .6, ease: 'power3.out' });
     }
     function close() { if (dlg.open) dlg.close(); }
+    // Después de una reserva, el panel vuelve a empezar limpio
+    function reset() {
+      if (!form.classList.contains('is-done')) return;
+      form.classList.remove('is-done');
+      doneBox.hidden = true; doneBox.innerHTML = '';
+      if (bfp) bfp.clear();
+    }
     dlg.addEventListener('close', function () { if (lenis) lenis.start(); });
     $('[data-book-close]', dlg).addEventListener('click', close);
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    dlg.addEventListener('click', function (e) {
+      if (e.target === dlg) close();
+      if (e.target.closest && e.target.closest('[data-book-close-done]')) close();
+      var copy = e.target.closest && e.target.closest('[data-book-copy]');
+      if (copy) {
+        var txt = ($('[data-book-transfer]', dlg) || {}).textContent || '';
+        var ok = function () { copy.textContent = t('book.copied'); setTimeout(function () { copy.textContent = t('book.copy'); }, 1800); };
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(ok, function () {}); else ok();
+      }
+    });
 
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var out = $('[data-book-msg]', dlg), a = apt();
-      var name = form.name.value.trim();
-      var exps = Object.keys(st.exps).filter(function (k) { return st.exps[k]; }).map(function (k) { return EXPS[k]; });
-      if (!a && !exps.length) { out.textContent = t('book.errNothing'); sel.focus(); return; }
-      if (!name) { out.textContent = t('book.errName'); form.name.focus(); return; }
-      var d = bfp ? bfp.selectedDates : [];
+    // Mensajes de WhatsApp para el administrador (siempre en castellano, con el idioma del huésped)
+    function receiptMsg(r) {
+      var s = r.stay, a = APTS.filter(function (x) { return x._stay && x._stay.roomId === s.roomId; })[0];
+      return ['*Reserva web RGM — comprobante de seña*', '',
+        '• Código: ' + r.code + (s.bookingId ? ' (n.º ' + s.bookingId + ')' : ''),
+        '• Departamento: ' + (a ? a.name : s.name),
+        '• Fechas: ' + dmy(s.arrival) + ' → ' + dmy(s.departure) + ' (' + s.nights + (s.nights === 1 ? ' noche)' : ' noches)'),
+        '• Huéspedes: ' + s.guests,
+        '• Seña: ' + (s.pay.currency === 'ARS' ? '$ ' + Math.round(s.pay.amount).toLocaleString('es-AR') + ' en pesos (US$ ' + s.deposit + ')' : 'US$ ' + s.deposit + ' en dólares'),
+        '• Nombre: ' + form.name.value.trim(),
+        '• Idioma del huésped: ' + LANG_NAMES[lang], '',
+        'Te mando el comprobante de la transferencia.'].join('\n');
+    }
+    function requestMsg(r) {
+      var lines = ['*Pedido de experiencias desde la web RGM*', '', '• Código: ' + r.code];
+      r.experiences.forEach(function (x) { lines.push('• ' + x.label + ' — ' + dmy(x.date) + ' — ' + x.people + (x.people === 1 ? ' persona' : ' personas')); });
+      lines.push('• Nombre: ' + form.name.value.trim(), '• Idioma del huésped: ' + LANG_NAMES[lang]);
+      return lines.join('\n');
+    }
+    function expName(x) {
+      var e = EXPS.filter(function (y) { return y.pms === x.id; })[0];
+      var o = x.optionId && EXP_OPTS[x.optionId] ? L(EXP_OPTS[x.optionId]) : null;
+      return (e ? L(e.name) : x.label) + (o ? ' · ' + o : '');
+    }
+    function showDone(r) {
+      var s = r.stay, html = '<p class="book__done-code"><span class="eyebrow">' + esc(t('book.code')) + '</span><strong>' + esc(r.code) + '</strong></p>';
+      $('#book-title', dlg).innerHTML = t(s ? 'book.doneTitle' : 'book.doneReqTitle');
+      if (s) {
+        var a = APTS.filter(function (x) { return x._stay && x._stay.roomId === s.roomId; })[0];
+        var fmt = function (iso, year) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(locale(), year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }); };
+        html += '<p class="book__done-lead">' + esc(t('book.doneLead')) + '</p>' +
+          '<dl class="book__facts">' +
+            '<div><dt>' + esc(t('book.apt')) + '</dt><dd>' + esc(a ? aptLabel(a) : s.name) + '</dd></div>' +
+            '<div><dt>' + esc(t('book.dates')) + '</dt><dd>' + esc(fmt(s.arrival, s.arrival.slice(0, 4) !== s.departure.slice(0, 4)) + ' — ' + fmt(s.departure, true)) + ' · ' + esc(nightsLabel(s.nights)) + '</dd></div>' +
+            '<div><dt>' + esc(t('book.guests')) + '</dt><dd>' + s.guests + '</dd></div>' +
+            '<div><dt>' + esc(t('book.sumTotal')) + '</dt><dd>' + esc(money(s.total, s.currency)) + '</dd></div>' +
+          '</dl>' +
+          '<div class="book__transfer"><p class="eyebrow">' + esc(t('book.doneTransfer')) + '</p>' +
+            '<p class="book__transfer-amount">' + esc(money(s.pay.amount, s.pay.currency)) + '</p>' +
+            (s.pay.currency === 'ARS' ? '<p class="book__hint">' + esc(t('book.payRate', { r: money(s.pay.rate, 'ARS') })) + ' · ' + esc(money(s.deposit, s.currency)) + '</p>' : '') +
+            (s.transfer ? '<pre class="book__transfer-data" data-book-transfer>' + esc(s.transfer) + '</pre><button type="button" class="book__copy" data-book-copy>' + esc(t('book.copy')) + '</button>' : '') +
+          '</div>' +
+          '<p class="book__hint">' + esc(s.holdUntil ? t('book.doneUntil', { when: whenLocal(s.holdUntil) }) : t('book.doneUntilOpen')) + '</p>' +
+          (r.experiences && r.experiences.length ? '<p class="book__hint">' + esc(t('book.doneExps')) + '</p>' : '') +
+          '<a class="btn btn--wa" target="_blank" rel="noopener" href="' + esc(waLink(receiptMsg(r))) + '">' + WA_SVG + '<span>' + esc(t('book.sendReceipt')) + '</span></a>';
+      } else {
+        html += '<ul class="book__done-list">' + r.experiences.map(function (x) {
+          var p = x.date.split('-'), day = new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+          return '<li><strong>' + esc(expName(x)) + '</strong><span>' + esc(day) + ' · ' + x.people + ' × ' + esc(x.unitPrice > 0 ? money(x.unitPrice, x.currency) : t('price.agree')) + '</span></li>';
+        }).join('') + '</ul>' +
+          '<p class="book__done-lead">' + esc(t('book.doneReqLead')) + '</p>' +
+          '<a class="btn btn--wa" target="_blank" rel="noopener" href="' + esc(waLink(requestMsg(r))) + '">' + WA_SVG + '<span>' + esc(t('book.notifyWa')) + '</span></a>';
+      }
+      html += '<button type="button" class="btn btn--outline" data-book-close-done>' + esc(t('book.doneClose')) + '</button>';
+      doneBox.innerHTML = html;
+      doneBox.hidden = false;
+      form.classList.add('is-done');
+      form.scrollTop = 0;
+      st.exps = {}; st.extras = {};
+      LIVE.reload(function () { fillRates(); if (typeof aptPage !== 'undefined' && aptPage) aptPage.live(); });
+    }
+
+    function consult() {
+      var out = $('[data-book-msg]', dlg), a = apt(), name = form.name.value.trim();
+      var exps = chosen().map(function (k) { return EXPS[k]; });
+      var d = dates();
       var lines = ['*Nueva consulta desde la web RGM*', ''];
       lines.push('• Departamento: ' + (a ? (a.kind === 'house' ? 'Casa ' : '') + a.name + ' (' + a.zone + ')' : 'Sin alojamiento — solo experiencias'));
       var nn = d.length === 2 ? nightsBetween(d[0], d[1]) : 0;
-      lines.push('• Fechas: ' + (d.length === 2 ? (nn ? fmtDay(d[0]) + ' → ' + fmtDay(d[1]) + ' (' + nn + (nn === 1 ? ' noche)' : ' noches)') : fmtDay(d[0])) : 'a definir'));
+      lines.push('• Fechas: ' + (d.length === 2 ? (nn ? fmtDay(d[0]) + ' → ' + fmtDay(d[1]) + ' (' + nn + (nn === 1 ? ' noche)' : ' noches)') : fmtDay(d[0])) : d.length === 1 ? fmtDay(d[0]) : 'a definir'));
       lines.push('• Huéspedes: ' + st.guests);
       if (a) {
         var ex = EXTRAS.filter(function (x) { return st.extras[x.id]; }).map(function (x) { return x.label.es; });
@@ -692,6 +1078,53 @@
       if (form.notes.value.trim()) lines.push('• Comentarios: ' + form.notes.value.trim());
       window.open(waLink(lines.join('\n')), '_blank', 'noopener');
       out.textContent = t('book.ok');
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (st.busy) return;
+      var out = $('[data-book-msg]', dlg), m = mode(), a = apt(), ex = chosen();
+      var name = form.name.value.trim(), phone = form.phone.value.trim(), email = form.email ? form.email.value.trim() : '';
+      out.textContent = '';
+      if (!a && !ex.length) { out.textContent = t('book.errNothing'); sel.focus(); return; }
+      if (!name) { out.textContent = t('book.errName'); form.name.focus(); return; }
+      if (m === 'consult') { consult(); return; }
+      if (phone.replace(/\D/g, '').length < 6) { out.textContent = t('book.errPhone'); form.phone.focus(); return; }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { out.textContent = t('book.errEmail'); form.email.focus(); return; }
+      var d = dates(), notes = form.notes.value.trim();
+      var body = { guest: { name: name, phone: phone, email: email, comments: notes, lang: lang }, website: form.website ? form.website.value : '' };
+      var known = ex.filter(function (i) { return LIVE.exp(EXPS[i]); }), unknown = ex.filter(function (i) { return !LIVE.exp(EXPS[i]); });
+      if (unknown.length) body.guest.comments = (notes ? notes + '\n' : '') + 'También quiere: ' + unknown.map(function (i) { return EXPS[i].name.es; }).join(', ');
+      var item = function (i, day) { return { id: EXPS[i].pms, optionId: st.opts[i] || null, date: day, people: st.guests }; };
+      if (m === 'book') {
+        var q = LIVE.quote(a, d, st.guests);
+        if (!q) { out.textContent = t('book.errDates'); return; }
+        if (q.err) { out.textContent = errText(q.err, q); return; }
+        if (!st.pay) { out.textContent = t('book.errCurrency'); return; }
+        body.stay = { roomId: LIVE.stay(a).roomId, arrival: q.arrival, departure: q.departure, guests: st.guests, extras: EXTRAS.filter(function (x) { return st.extras[x.id]; }).map(function (x) { return x.label.es; }) };
+        body.payCurrency = st.pay;
+        // Experiencias sumadas a la estadía: el día después de llegar, a coordinar por WhatsApp
+        var day = q.nights > 1 ? isoAdd(q.arrival, 1) : q.arrival;
+        body.experiences = known.map(function (i) { return item(i, day); });
+      } else {
+        if (!d.length) { out.textContent = t('book.errDate'); return; }
+        body.experiences = known.map(function (i) { return item(i, isoOf(d[0])); });
+      }
+      st.busy = true; refresh();
+      fetch('/api/public/reserve', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rgm-web': '1' }, credentials: 'omit', body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, code: 'server' }; }); })
+        .then(function (r) {
+          st.busy = false;
+          if (r && r.ok) { refresh(); showDone(r); return; }
+          var code = r && r.code;
+          out.textContent = errText(code, { n: r && (r.min || r.max) });
+          // Si cambió la disponibilidad o se apagaron las reservas, se actualiza el calendario
+          if (/^(unavailable|no_price|min_stay|no_checkin|no_checkout|closed|room|busy)$/.test(code || '')) {
+            LIVE.reload(function () { if (bfp) bfp.redraw(); refresh(); fillRates(); if (typeof aptPage !== 'undefined' && aptPage) aptPage.live(); });
+          }
+          refresh();
+        })
+        .catch(function () { st.busy = false; refresh(); out.textContent = t('book.errServer'); });
     });
 
     document.addEventListener('click', function (e) {
@@ -703,7 +1136,8 @@
       else if (b.hasAttribute('data-book-exp-i')) open({ exp: parseInt(b.getAttribute('data-book-exp-i'), 10) });
       else open({});
     });
-    return { render: function () { if (dlg.open) render(); }, open: open };
+    LIVE.onReady(function () { if (dlg.open && !form.classList.contains('is-done')) render(); });
+    return { render: function () { if (dlg.open && !form.classList.contains('is-done')) render(); }, open: open };
   })();
 
 
@@ -884,7 +1318,7 @@
           '<p>' + L(r.text) + '</p><div class="tes-card__who"><span class="tes-card__avatar">' + r.name.charAt(0) + '</span><div><div class="tes-card__name">' + r.name + '</div></div></div></article>';
       }).join('') : '<p class="muted">' + t('apt.noReviews') + '</p>';
       $('[data-apt-guests]').textContent = ag;
-      $('[data-apt-max]').textContent = a.sleeps ? t('book.maxGuests', { n: a.sleeps }) : '';
+      $('[data-apt-max]').textContent = a.sleeps ? t('book.maxGuests', { n: maxGuests(a) }) : '';
       var wide = $('[data-apt-wide]'); if (wide) wide.src = gallery[gallery.length - 1];
       // Sin fotos todavía (una sola imagen): galería de una columna, sin foto ancha ni "ver todas"
       var few = gallery.length < 2;
@@ -896,9 +1330,31 @@
         return '<article class="prop"><a class="prop__media" href="' + aptURL(x) + '" tabindex="-1" aria-hidden="true">' +
           '<img decoding="async" class="prop__img" src="' + sm(x.img) + '" alt="" loading="lazy"><img decoding="async" class="prop__img prop__img--2" src="' + sm(x.img2) + '" alt="" loading="lazy"></a>' +
           '<div class="prop__body"><p class="eyebrow prop__zone">' + zoneName(x.zone) + '</p><h3 class="prop__name"><a href="' + aptURL(x) + '">' + aptLabel(x) + '</a></h3>' +
-          '<p class="prop__tag">' + L(x.tag) + '</p></div></article>';
+          '<p class="prop__tag">' + L(x.tag) + '</p><p class="rate prop__rate" data-rate-apt="' + APTS.indexOf(x) + '" hidden></p></div></article>';
       }).join('');
-      if (afp) { afp.set('locale', lang === 'en' ? 'default' : lang); if (afp.altInput) afp.altInput.placeholder = t('book.datesPh'); if (afp.selectedDates.length) afp.setDate(afp.selectedDates, false); }
+      if (afp) { afp.set('locale', lang === 'en' ? 'default' : lang); if (afp.altInput) afp.altInput.placeholder = t('book.datesPh'); if (afp.selectedDates.length) setStayDates(afp, afp.selectedDates.slice()); }
+      card();
+    }
+
+    // Tarjeta de reserva: con reservas online, precio, calendario con las noches ocupadas bloqueadas y el detalle del total.
+    // Sin datos en vivo (o sin precio en Beds24), sigue siendo la consulta por WhatsApp.
+    function card() {
+      var live = LIVE.bookable(a), b = LIVE.booking, d = afp ? afp.selectedDates : [];
+      $('#apt-card-title').innerHTML = t(live ? 'apt.bookTitleLive' : 'apt.bookTitle');
+      var cta = $('[data-apt-book]'), label = t(live ? 'apt.bookCtaLive' : 'apt.bookCta');
+      if (cta.textContent !== label) { cta.textContent = label; rollify(); }
+      $('[data-apt-note]').textContent = live ? (b.depositPct >= 100 ? t('apt.bookNoteFull') : t('apt.bookNoteLive', { pct: b.depositPct })) : t('apt.bookNote');
+      var rate = $('[data-apt-rate]'), r = aptRate(a);
+      rate.textContent = r; rate.hidden = !r;
+      if (ag > maxGuests(a)) { ag = maxGuests(a); $('[data-apt-guests]').textContent = ag; }
+      var minEl = $('[data-apt-minstay]'), s = LIVE.stay(a), min = live && d.length === 1 ? s.minAt(isoOf(d[0])) : 1;
+      minEl.textContent = min > 1 ? t('book.minStay', { n: min }) : '';
+      minEl.hidden = min <= 1;
+      $('[data-apt-clear]').hidden = !d.length;
+      var sum = $('[data-apt-sum]'), err = $('[data-apt-err]'), q = live && d.length === 2 ? LIVE.quote(a, d, ag) : null;
+      sum.hidden = !(q && !q.err); err.hidden = !(q && q.err);
+      if (q && !q.err) sum.innerHTML = sumHTML(q);
+      if (q && q.err) err.textContent = errText(q.err, q);
     }
 
     // Tabs (con flechas del teclado)
@@ -921,21 +1377,26 @@
       });
     });
 
-    // Tarjeta de consulta
+    // Calendario de la tarjeta: noches ocupadas bloqueadas (Beds24) y salida hasta la próxima noche ocupada
     if (window.flatpickr) {
       afp = flatpickr('#a-dates', { mode: 'range', minDate: 'today', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j M Y',
         locale: lang === 'en' ? 'default' : lang, disableMobile: true, showMonths: window.innerWidth > 1100 ? 2 : 1, position: 'below right',
-        disable: (a.booked || []).map(function (r) { var e = parseISO(r[1]); e.setDate(e.getDate() - 1); return { from: r[0], to: toISO(e) }; }) });
+        disable: [stayDisabler(function () { return a; }, function () { return afp; })],
+        onDayCreate: takenMarker(function () { return a; }),
+        onChange: function () { afp.redraw(); card(); } });
     }
     $$('[data-apt-step]').forEach(function (b) {
       b.addEventListener('click', function () {
         ag = Math.max(1, Math.min(maxGuests(a), ag + parseInt(b.getAttribute('data-apt-step'), 10)));
         $('[data-apt-guests]').textContent = ag;
+        card();
       });
     });
+    $('[data-apt-clear]').addEventListener('click', function () { if (afp) { afp.clear(); afp.redraw(); } card(); });
     $('[data-apt-book]').addEventListener('click', function () {
       if (booking) booking.open({ apt: APTS.indexOf(a), dates: afp && afp.selectedDates.length === 2 ? afp.selectedDates.slice() : null, guests: ag });
     });
+    LIVE.onReady(function () { if (afp) afp.redraw(); card(); });
 
     lightbox(gallery);
 
@@ -944,7 +1405,7 @@
       gsap.from('.apt-gal__tile', { y: 40, opacity: 0, duration: 1.1, ease: 'expo.out', stagger: .07, delay: .4 });
       gsap.fromTo('.apt-img img', { yPercent: -12 }, { yPercent: 0, ease: 'none', scrollTrigger: { trigger: '.apt-img', start: 'top bottom', end: 'bottom top', scrub: true } });
     }
-    return { render: render };
+    return { render: render, live: function () { if (afp) afp.redraw(); card(); } };
   })();
 
 
@@ -953,7 +1414,21 @@
     if (PAGE !== 'exp' || !CUR_EXP) return null;
     var x = CUR_EXP, D = (window.RGM_EXP_DETAILS || {})[x.slug] || {};
     var gallery = D.gallery && D.gallery.length ? D.gallery : [x.img];
-    var xfp = null, people = 2;
+    var xfp = null, people = 2, option = null;
+    // Precio (catálogo del PMS), variantes y botón Reservar si las reservas online están activas
+    function card() {
+      var rate = $('[data-x-rate]'), r = expRate(x), p = LIVE.exp(x), live = LIVE.canRequest() && !!p;
+      rate.textContent = r; rate.hidden = !r;
+      var wrap = $('[data-x-opt-wrap]'), selEl = $('[data-x-opt]'), opts = p && p.options && p.options.length ? p.options : null;
+      wrap.hidden = !opts;
+      if (opts) {
+        if (!opts.some(function (o) { return o.id === option; })) option = opts[0].id;
+        selEl.innerHTML = opts.map(function (o) { return '<option value="' + esc(o.id) + '"' + (o.id === option ? ' selected' : '') + '>' + esc(optLabel(o)) + (o.price > 0 ? ' · ' + esc(money(o.price, p.currency)) : '') + '</option>'; }).join('');
+      } else option = null;
+      var cta = $('[data-x-book]'), label = t(live ? 'x.bookCtaLive' : 'x.bookCta');
+      if (cta.textContent !== label) { cta.textContent = label; rollify(); }
+      $('[data-x-note]').textContent = t(live ? 'x.bookNoteLive' : 'apt.bookNote');
+    }
     function render() {
       $('[data-x-crumb]').textContent = L(x.name);
       var words = L(x.name).split(' '), last = words.pop();
@@ -980,9 +1455,10 @@
       $('[data-x-more]').innerHTML = EXPS.filter(function (o) { return o !== x; }).slice(0, 3).map(function (o) {
         return '<article class="prop"><a class="prop__media" href="' + expURL(o) + '" tabindex="-1" aria-hidden="true"><img decoding="async" class="prop__img" src="' + o.img + '" alt="" loading="lazy"></a>' +
           '<div class="prop__body"><p class="eyebrow prop__zone">' + L(o.place) + '</p><h3 class="prop__name"><a href="' + expURL(o) + '">' + L(o.name) + '</a></h3>' +
-          '<p class="prop__tag">' + L(o.text) + '</p></div></article>';
+          '<p class="prop__tag">' + L(o.text) + '</p><p class="rate prop__rate" data-rate-exp="' + EXPS.indexOf(o) + '" hidden></p></div></article>';
       }).join('');
       if (xfp) { xfp.set('locale', lang === 'en' ? 'default' : lang); if (xfp.altInput) xfp.altInput.placeholder = t('x.datePh'); if (xfp.selectedDates.length) xfp.setDate(xfp.selectedDates, false); }
+      card();
     }
     var tabs = $$('[role="tab"]');
     function select(tab) {
@@ -996,10 +1472,12 @@
     });
     if (window.flatpickr) xfp = flatpickr('#x-date', { minDate: 'today', dateFormat: 'Y-m-d', altInput: true, altFormat: 'j M Y', locale: lang === 'en' ? 'default' : lang, disableMobile: true, position: 'below right' });
     $$('[data-x-step]').forEach(function (b) { b.addEventListener('click', function () { people = Math.max(1, Math.min(20, people + parseInt(b.getAttribute('data-x-step'), 10))); $('[data-x-people]').textContent = people; }); });
+    $('[data-x-opt]').addEventListener('change', function (e) { option = e.target.value; });
     $('[data-x-book]').addEventListener('click', function () {
       var d = xfp && xfp.selectedDates.length ? [xfp.selectedDates[0], xfp.selectedDates[0]] : null;
-      if (booking) booking.open({ apt: -1, exp: EXPS.indexOf(x), dates: d, guests: people });
+      if (booking) booking.open({ apt: -1, exp: EXPS.indexOf(x), option: option, dates: d, guests: people });
     });
+    LIVE.onReady(card);
     lightbox(gallery);
     render();
     if (gsap && !reduced && ST) {
@@ -1026,11 +1504,13 @@
           '<div class="prop__body"><p class="eyebrow prop__zone">' + L(x.place) + '</p>' +
             '<h2 class="prop__name"><a href="' + expURL(x) + '">' + L(x.name) + '</a></h2>' +
             '<p class="prop__tag">' + L(x.text) + '</p>' +
+            '<p class="rate prop__rate" data-rate-exp="' + i + '" hidden></p>' +
             '<div class="prop__foot"><a class="btn btn--outline btn--small-inline" href="' + expURL(x) + '">' + t('x.view') + '</a>' +
             '<button type="button" class="btn btn--small-inline" data-book-exp-i="' + i + '">' + t('exp.book') + '</button></div>' +
           '</div></article>';
       }).join('');
       $('[data-xs-count]').textContent = list.length === 1 ? t('xs.count1') : t('xs.countN', { n: list.length });
+      fillRates();
       $$('[data-xs-type]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-xs-type') === type ? 'true' : 'false'); });
       rollify(); cursorTargets();
       if (gsap && !reduced && !first) gsap.from($$('.xs-card', grid), { y: 30, opacity: 0, duration: .7, stagger: .06, ease: 'power3.out' });
@@ -2023,6 +2503,11 @@
 
   /* ================= Init ================= */
   renderAll();
+  // Precios y disponibilidad en vivo: cuando llegan, se completan tarjetas y listado (sin animar de nuevo)
+  LIVE.onReady(function () {
+    if (PAGE === 'props') applyFilters(true); else fillRates();
+    rollify(); cursorTargets();
+  });
   var start = function () {
     if (hero2) hero2.fit();
     splitAll(true);

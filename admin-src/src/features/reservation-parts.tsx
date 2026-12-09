@@ -126,6 +126,7 @@ function PaymentForm({ reservationId }: { reservationId: string }) {
     >
       <form id="payment-form" onSubmit={submit} className="space-y-4">
         {balance <= 0.005 && <Notice tone="green">Esta reserva ya está pagada.</Notice>}
+        {services.mode === 'live' && r.channel === 'web' && r.status === 'pending' && <Notice tone="blue">Es una reserva de la página web: al registrar la seña queda Confirmada.</Notice>}
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Importe (${r.currency})`}><NumberInput value={amount} onChange={setAmount} min={0} step="0.01" prefix={SYMBOL[r.currency]} required autoFocus /></Field>
           <Field label="Fecha"><Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required /></Field>
