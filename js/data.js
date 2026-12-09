@@ -102,14 +102,14 @@ window.RGM_APARTMENTS = [
     bedrooms: 1, baths: 1, sleeps: 2, parking: false
   },
   {
-    slug: 'pasaje-san-martin-clasico', name: 'Pasaje San Martín · Clásico', zone: 'Ciudad de Mendoza', aka: ['Galería Clásico', 'Galería San Martín Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1'], img: 'img/apts/pasaje-san-martin-clasico/01.jpg', img2: 'img/apts/pasaje-san-martin-clasico/02.jpg',
+    slug: 'pasaje-san-martin-clasico', name: 'Pasaje San Martín · Clásico', zone: 'Ciudad de Mendoza', aka: ['Galería Clásico', 'Galería San Martín Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1', 'Clásico'], img: 'img/apts/pasaje-san-martin-clasico/01.jpg', img2: 'img/apts/pasaje-san-martin-clasico/02.jpg',
     coords: [-32.89016, -68.83945],
     badge: { es: 'Edificio histórico', en: 'Historic building', pt: 'Prédio histórico' },
     tag: { es: 'Arañas de cristal y vitrales · Dos dormitorios · En el Pasaje San Martín', en: 'Crystal chandeliers and stained glass · Two bedrooms · In the Pasaje San Martín', pt: 'Lustres de cristal e vitrais · Dois quartos · No Pasaje San Martín' },
     bedrooms: 2, baths: 1, sleeps: 4, parking: false
   },
   {
-    slug: 'pasaje-san-martin-comic', name: 'Pasaje San Martín · Cómic', zone: 'Ciudad de Mendoza', aka: ['Galería Cómic', 'Galería San Martín Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2'], img: 'img/apts/pasaje-san-martin-comic/01.jpg', img2: 'img/apts/pasaje-san-martin-comic/02.jpg',
+    slug: 'pasaje-san-martin-comic', name: 'Pasaje San Martín · Cómic', zone: 'Ciudad de Mendoza', aka: ['Galería Cómic', 'Galería San Martín Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2', 'Cómic'], img: 'img/apts/pasaje-san-martin-comic/01.jpg', img2: 'img/apts/pasaje-san-martin-comic/02.jpg',
     coords: [-32.89016, -68.83945],
     badge: { es: 'Diseño único', en: 'One of a kind', pt: 'Design único' },
     tag: { es: 'Todo dibujado en blanco y negro · Bañera con patas · En el Pasaje San Martín', en: 'Hand-drawn in black and white · Clawfoot tub · In the Pasaje San Martín', pt: 'Todo desenhado em preto e branco · Banheira com pés · No Pasaje San Martín' },

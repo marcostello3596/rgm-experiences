@@ -5,6 +5,7 @@ import type { Property } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useAccess, useLookup, useMetricsSource, useToday } from '@/store/hooks';
 import { services } from '@/services';
+import { findCatalog } from '@/services/live/catalog';
 import { occupancyOf } from '@/domain/metrics';
 import { isActive } from '@/domain/reservations';
 import { endOfMonthExclusive, fmtShort, startOfMonth } from '@/lib/dates';
@@ -108,16 +109,27 @@ export default function PropertiesPage() {
 
 function NewPropertyModal({ onClose }: { onClose: () => void }) {
   const run = useStore((s) => s.run);
+  const properties = useStore((s) => s.properties);
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('Ciudad de Mendoza');
   const [capacity, setCapacity] = useState<number | ''>(2);
   const [price, setPrice] = useState<number | ''>(40);
+  const [priceTouched, setPriceTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Si el nombre es el de un departamento de la web, se toma su precio y la web lo reconoce.
+  const match = findCatalog(name.trim());
+  const twin = match ? properties.find((p) => findCatalog(p.internalName)?.slug === match.slug) : undefined;
+  const changeName = (v: string) => {
+    setName(v);
+    const cat = findCatalog(v.trim());
+    if (cat && cat.basePrice > 0 && !priceTouched) setPrice(cat.basePrice);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (twin) return;
     setSaving(true);
     const created = await run(() => services.properties.create({
       internalName: name.trim(), publicName: name.trim(), description: '', address: address.trim(), city: city.trim(), capacity: capacity || 1, bedrooms: 1, beds: 1, bathrooms: 1,
@@ -129,14 +141,17 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open onClose={onClose} size="sm" title="Nuevo departamento" description="Lo básico para empezar. Después completás fotos, comodidades y precios."
-      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="new-prop" loading={saving}>Crear departamento</Button></>}>
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="new-prop" loading={saving} disabled={!!twin}>Crear departamento</Button></>}>
       <form id="new-prop" onSubmit={submit} className="space-y-4">
-        <Field label="Nombre interno"><Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="Ej.: Mitre III" /></Field>
+        <Field label="Nombre interno" error={twin ? `Ya existe: ${twin.internalName}. Su precio se cambia en Tarifas.` : null}
+          hint={twin ? undefined : match ? `Es el ${match.publicName} de la web: usa sus fotos, comodidades y dormitorios.` : name.trim().length > 3 ? 'No coincide con ningún departamento de la web.' : undefined}>
+          <Input value={name} onChange={(e) => changeName(e.target.value)} required autoFocus placeholder="Ej.: Mitre III" />
+        </Field>
         <Field label="Dirección"><Input value={address} onChange={(e) => setAddress(e.target.value)} required /></Field>
         <Field label="Ciudad o zona"><Input value={city} onChange={(e) => setCity(e.target.value)} required /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Capacidad"><NumberInput value={capacity} onChange={setCapacity} min={1} step={1} required /></Field>
-          <Field label="Precio base por noche"><NumberInput value={price} onChange={setPrice} min={1} prefix="US$" required /></Field>
+          <Field label="Precio base por noche"><NumberInput value={price} onChange={(v) => { setPrice(v); setPriceTouched(true); }} min={1} prefix="US$" required /></Field>
         </div>
       </form>
     </Modal>

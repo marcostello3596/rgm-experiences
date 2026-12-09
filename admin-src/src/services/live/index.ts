@@ -13,6 +13,7 @@ import {
   b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingGuestFields, chargesFor, conversationsFrom, guestFromBooking, guestIdFor, ids, isCalendarBlock,
   NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
+import { findCatalog } from './catalog';
 import { local, logSync, saveLocal, setLocalVolatile } from './local';
 import { loadStore, persist, resetStore, setStoreReadOnly, store } from './store';
 import { validateExperience, validateSale } from '@/domain/experiences';
@@ -410,7 +411,10 @@ export const liveServices: Services = {
         const t = today();
         await beds24.write('/inventory/rooms/calendar', [{ roomId, calendar: [{ from: t, to: addDays(t, 730), numAvail: 1, ...(input.basePrice > 0 ? { price1: input.basePrice } : {}) }] }]);
         const L = local();
-        L.propertyProfiles[ids.property(roomId)] = { photos: input.photos, amenities: input.amenities, bedrooms: input.bedrooms, beds: input.beds, bathrooms: input.bathrooms, basePrice: input.basePrice, publicName: input.publicName, description: input.description };
+        // Si es un departamento de la web, las fotos, comodidades y dormitorios salen de su ficha.
+        L.propertyProfiles[ids.property(roomId)] = findCatalog(input.internalName)
+          ? { basePrice: input.basePrice }
+          : { photos: input.photos, amenities: input.amenities, bedrooms: input.bedrooms, beds: input.beds, bathrooms: input.bathrooms, basePrice: input.basePrice, publicName: input.publicName, description: input.description };
         saveLocal();
       }
       await after(['properties', 'calendar'], null);
