@@ -1,6 +1,6 @@
 /**
  * /api/admin/web-config — configuración de las reservas desde la página web (sólo el administrador).
- *   GET  → { config: { enabled, depositPct, holdHours, arsRate, transferUSD, transferARS, updatedAt }, store: true|false }
+ *   GET  → { config: { enabled, depositPct, holdHours, arsRate, transferUSD, transferARS, channelMarkupPct, updatedAt }, store: true|false }
  *   POST { config } → guarda y devuelve la configuración limpia.
  * Se guarda en Supabase (pms_docs, collection 'config', id 'web'); la lee /api/public/*.
  */

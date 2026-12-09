@@ -11,6 +11,10 @@ export const money = (amount: number, currency: Currency, decimals = false): str
   return `${sign}${SYMBOL[currency]} ${(decimals ? nf2 : nf0).format(Math.abs(amount))}`;
 };
 export const num = (n: number): string => nf0.format(n);
+/** Con centavos sólo si los tiene: 45 → "45", 38.4 → "38,40". */
+export const amount = (n: number): string => (Number.isInteger(Math.round(n * 100) / 100) ? nf0 : nf2).format(n);
+/** Como money, pero con centavos cuando los hay (precios de los canales: 38,40). */
+export const moneyCents = (n: number, currency: Currency): string => `${n < 0 ? '−' : ''}${SYMBOL[currency]} ${amount(Math.abs(n))}`;
 export const pct = (ratio: number, digits = 0): string => `${(ratio * 100).toFixed(digits).replace('.', ',')} %`;
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');

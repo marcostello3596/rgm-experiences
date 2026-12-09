@@ -49,7 +49,11 @@ export function fmtLocal(iso) {
 
 /* ---------------- Configuración de las reservas web ---------------- */
 
-export const DEFAULT_CONFIG = Object.freeze({ enabled: false, depositPct: 30, holdHours: 24, arsRate: 0, transferUSD: '', transferARS: '' });
+/**
+ * channelMarkupPct: cuánto más caros que la web están Airbnb y Booking.com (decisión de RGM: 20 %). Lo aplica Beds24
+ * con el multiplicador de cada canal; el PMS lo usa para mostrar esos precios en Tarifas. No se publica.
+ */
+export const DEFAULT_CONFIG = Object.freeze({ enabled: false, depositPct: 30, holdHours: 24, arsRate: 0, transferUSD: '', transferARS: '', channelMarkupPct: 20 });
 
 export async function loadConfig() {
   if (!supabaseConfigured()) return { ...DEFAULT_CONFIG, updatedAt: null };
@@ -66,10 +70,12 @@ export function cleanConfig(input) {
   if (!Number.isInteger(depositPct) || depositPct < 0 || depositPct > 100) return { error: 'La seña tiene que ser un porcentaje entero entre 0 y 100.' };
   if (!Number.isInteger(holdHours) || holdHours < 0 || holdHours > 168) return { error: 'Las horas para pagar van de 0 (no se cancela sola) a 168.' };
   if (!Number.isFinite(arsRate) || arsRate < 0 || arsRate > 1e7) return { error: 'El dólar tiene que ser un número (pesos por cada US$ 1).' };
+  const markup = c.channelMarkupPct === undefined || c.channelMarkupPct === '' ? DEFAULT_CONFIG.channelMarkupPct : num(c.channelMarkupPct);
+  if (!Number.isFinite(markup) || markup < 0 || markup > 100) return { error: 'El recargo de Airbnb y Booking.com tiene que ser un porcentaje entre 0 y 100.' };
   const text = (v) => String(v ?? '').replace(/\r\n/g, '\n').trim();
   const transferUSD = text(c.transferUSD), transferARS = text(c.transferARS);
   if (transferUSD.length > 600 || transferARS.length > 600) return { error: 'Los datos para transferir pueden tener hasta 600 caracteres.' };
-  const config = { enabled: Boolean(c.enabled), depositPct, holdHours, arsRate: Math.round(arsRate * 100) / 100, transferUSD, transferARS };
+  const config = { enabled: Boolean(c.enabled), depositPct, holdHours, arsRate: Math.round(arsRate * 100) / 100, transferUSD, transferARS, channelMarkupPct: Math.round(markup * 100) / 100 };
   if (config.enabled && !payCurrencies(config).length) return { error: 'Para activar las reservas cargá los datos para transferir (en dólares, o en pesos junto con el dólar).' };
   return { config };
 }

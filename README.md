@@ -14,6 +14,7 @@ Sitio web de RGM: departamentos de alquiler temporario en Mendoza y experiencias
 - Con las reservas online activas (PMS → Configuración → Reservas web), "Reservar" crea la reserva en Beds24 como pendiente (`POST /api/public/reserve`, código `WEB-XXXXXX`): bloquea las fechas, el huésped transfiere la seña (dólares o pesos al dólar del PMS) y manda el comprobante por WhatsApp. Al registrar la seña en el PMS queda confirmada; si no llega en el plazo, se cancela sola.
 - Las experiencias quedan como ventas pendientes en el PMS: el cupo se confirma por WhatsApp antes de pagar.
 - Sin reservas online (o un departamento sin precio en Beds24), el panel arma la consulta y la manda por WhatsApp al administrador, como antes (siempre en español, con el idioma del huésped indicado).
+- Airbnb y Booking.com cobran un recargo sobre el precio de la web (20 %, decisión de RGM). Lo aplica Beds24 con el multiplicador de cada canal (`*1.2` en la configuración de Booking.com y de Airbnb de cada departamento); el PMS guarda el porcentaje en Configuración → Canales y lo usa para mostrar esos precios en Tarifas. Los precios se cambian sólo en el PMS: Booking y Airbnb no le devuelven cambios a Beds24.
 - Cada departamento de `js/data.js` lleva `b24` (id de su habitación en Beds24) y cada experiencia `pms` (id en el catálogo del PMS).
 - Prueba del servidor con Beds24 y Supabase simulados: `cd admin-src && node scripts/public-check.mjs`.
 

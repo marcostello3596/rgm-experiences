@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarBlock, Property, Reservation } from '@/types';
 import { findConflict, paymentStatusOf, totalOf } from './reservations';
-import { indexRates, priceForNight, quoteStay } from './pricing';
+import { beds24Multiplier, channelPrice, indexRates, priceForNight, quoteStay } from './pricing';
 import { rangeMetrics } from './metrics';
 import { toView } from './money';
 import { buildDataset } from '@/services/mock/seed';
@@ -54,6 +54,22 @@ describe('importes', () => {
     expect(toView(1200, 'ARS', { currency: 'USD', convert: false, demoRate: 1200 })).toBeNull();
     expect(toView(1200, 'ARS', { currency: 'USD', convert: true, demoRate: 1200 })).toBe(1);
     expect(toView(2, 'USD', { currency: 'ARS', convert: true, demoRate: 1200 })).toBe(2400);
+  });
+});
+
+describe('precio en Airbnb y Booking.com', () => {
+  it('suma el recargo y redondea a centavos', () => {
+    expect(channelPrice(32, 20)).toBe(38.4);
+    expect(channelPrice(37.5, 20)).toBe(45);
+    expect(channelPrice(33.33, 20)).toBe(40);
+    expect(channelPrice(32.1, 20)).toBe(38.52);
+    expect(channelPrice(50, 0)).toBe(50);
+  });
+  it('arma el multiplicador de Beds24', () => {
+    expect(beds24Multiplier(20)).toBe('*1.2');
+    expect(beds24Multiplier(17.5)).toBe('*1.175');
+    expect(beds24Multiplier(40.625)).toBe('*1.40625');
+    expect(beds24Multiplier(0)).toBe('*1');
   });
 });
 

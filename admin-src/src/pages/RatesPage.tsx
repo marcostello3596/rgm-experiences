@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertCircle, Ban, ChevronLeft, ChevronRight, Info, Lock, Pencil, Plus, Save, SlidersHorizontal, Sun, Snowflake, Trash2, Unlock } from 'lucide-react';
 import type { ID, ISODate, Property, Season } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { DomainError, isActive } from '@/domain/reservations';
-import { indexRates, priceForNight, rateKey } from '@/domain/pricing';
+import { channelPrice, indexRates, priceForNight, rateKey } from '@/domain/pricing';
+import { useChannelMarkup } from '@/features/channel-markup';
 import { addDays, addMonths, eachDay, endOfMonthExclusive, fmtDate, fmtMonthYear, nightsBetween, startOfMonth, weekday, weekdayShort } from '@/lib/dates';
-import { money, plural, SYMBOL } from '@/lib/format';
+import { amount, money, moneyCents, plural, SYMBOL } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, IconButton, Input, Notice, NumberInput, PageHeader, Segmented, Select, Tabs } from '@/ui/primitives';
 import { confirm, Modal } from '@/ui/overlays';
@@ -18,11 +20,17 @@ interface Sel { r0: number; r1: number; d0: number; d1: number }
 interface BulkInit { propertyIds: ID[]; start: ISODate; end: ISODate; open?: boolean }
 const DAY_W = 58;
 const LEFT_W = 176;
+/** Qué precio muestra el calendario: el de la web (el que se carga) o el que reciben Airbnb y Booking.com. */
+type View = 'web' | 'canales';
+const VIEW_KEY = 'rgm-pms-tarifas-vista';
+const readView = (): View => { try { return localStorage.getItem(VIEW_KEY) === 'canales' ? 'canales' : 'web'; } catch { return 'web'; } };
+const saveView = (v: View) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* sin almacenamiento: no se recuerda */ } };
 
 export default function RatesPage() {
   const [tab, setTab] = useState<Tab>('calendario');
   const [bulk, setBulk] = useState<BulkInit | null>(null);
   const today = useToday();
+  const markup = useChannelMarkup();
   return (
     <>
       <PageHeader
@@ -31,17 +39,17 @@ export default function RatesPage() {
         actions={<Button variant="primary" icon={SlidersHorizontal} onClick={() => setBulk({ propertyIds: [], start: today, end: addDays(today, 7) })}>Edición masiva</Button>}
       />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'calendario', label: 'Calendario de tarifas' }, { value: 'reglas', label: 'Reglas por departamento' }, ...(services.policy.seasonalPricing ? [{ value: 'temporadas' as const, label: 'Temporadas' }] : [])]} />
-      {tab === 'calendario' && <RateCalendar onBulk={setBulk} />}
+      {tab === 'calendario' && <RateCalendar onBulk={setBulk} markup={markup} />}
       {tab === 'reglas' && <RulesTable />}
       {tab === 'temporadas' && <Seasons />}
-      {bulk && <BulkModal initial={bulk} onClose={() => setBulk(null)} />}
+      {bulk && <BulkModal initial={bulk} markup={markup} onClose={() => setBulk(null)} />}
     </>
   );
 }
 
 /* ---------- Calendario de tarifas ---------- */
 
-function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
+function RateCalendar({ onBulk, markup }: { onBulk: (b: BulkInit) => void; markup: number }) {
   const seasonal = services.policy.seasonalPricing;
   const { properties, rates, seasons, reservations, blocks, propertyFilter } = useStore();
   const today = useToday();
@@ -50,6 +58,9 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
   const selRef = useRef<Sel | null>(null);
   const setSel = (v: Sel | null) => { selRef.current = v; setSelState(v); };
   const drag = useRef<{ r: number; d: number } | null>(null);
+  const [view, setViewState] = useState<View>(readView);
+  const setView = (v: View) => { setViewState(v); saveView(v); };
+  const shown = (n: number) => (view === 'canales' ? channelPrice(n, markup) : n);
 
   const rows = useMemo(() => properties.filter((p) => p.active && (propertyFilter === 'all' || p.id === propertyFilter)), [properties, propertyFilter]);
   const days = useMemo(() => eachDay(month, endOfMonthExclusive(month)), [month]);
@@ -102,6 +113,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
           <IconButton icon={ChevronRight} label="Mes siguiente" tipPos="top" onClick={() => setMonth(addMonths(month, 1))} />
         </div>
         <h2 className="text-[15px] font-semibold text-ink first-letter:uppercase">{fmtMonthYear(month)}</h2>
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'web', label: 'Precio web' }, { value: 'canales', label: `Airbnb y Booking (+${amount(markup)} %)` }]} />
         <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" />{seasonal ? 'Tarifa cargada a mano' : 'Distinto del precio de referencia'}</li>
           {seasonal && <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-warn-soft ring-1 ring-warn/30" />Temporada alta</li>}
@@ -117,7 +129,13 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
           <Button size="sm" icon={Unlock} onClick={() => onBulk({ propertyIds: closed.map((p) => p.id), start: today, end: openUntil, open: true })}>Abrir para la venta</Button>
         </div>
       )}
-      <p className="border-b border-line bg-subtle px-4 py-2 text-xs text-muted">Arrastrá sobre las celdas (podés abarcar varios departamentos) para cambiar precio, estadía mínima o bloquear fechas.</p>
+      {view === 'canales' ? (
+        <p className="border-b border-line bg-info-soft/50 px-4 py-2 text-xs text-body">
+          Precio por noche en Airbnb y Booking.com: el de la web + {amount(markup)} % (lo suma Beds24). Para cambiarlo, cambiá el de la web arrastrando sobre las celdas. Airbnb puede sumarle al huésped su tarifa de servicio. <Link to="/configuracion?tab=canales" className="font-medium text-accent hover:underline">Cambiar el recargo</Link>
+        </p>
+      ) : (
+        <p className="border-b border-line bg-subtle px-4 py-2 text-xs text-muted">Arrastrá sobre las celdas (podés abarcar varios departamentos) para cambiar precio, estadía mínima o bloquear fechas.</p>
+      )}
       {rows.length === 0 ? <EmptyState icon={Info} title="No hay departamentos activos para mostrar" /> : (
         <div className="scroll-thin overflow-auto" style={{ maxHeight: 'max(360px, calc(100dvh - 330px))' }}>
           <div className="relative select-none" style={{ width: LEFT_W + days.length * DAY_W }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { if (drag.current) up(); }}>
@@ -134,7 +152,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
               <div key={p.id} className="flex border-b border-line/80 last:border-b-0">
                 <div className="sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-line bg-surface px-3" style={{ width: LEFT_W, height: 46 }}>
                   <span className="truncate text-[13px] font-medium text-ink">{p.internalName}</span>
-                  <span className="text-[11px] text-muted tnum">{money(p.basePrice, p.currency)} · mín. {p.minStay} n</span>
+                  <span className="text-[11px] text-muted tnum">{moneyCents(shown(p.basePrice), p.currency)} · mín. {p.minStay} n</span>
                 </div>
                 {days.map((d, i) => {
                   const np = priceForNight(p, d, rateIndex, seasons);
@@ -145,7 +163,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
                     <div
                       key={d}
                       data-cell data-r={r} data-d={i}
-                      title={`${p.internalName} · ${fmtDate(d)} · ${money(np.price, p.currency)}${np.source === 'season' ? ` (${np.season?.name})` : np.source === 'override' ? ' (cargada a mano)' : np.source === 'weekend' ? ' (fin de semana)' : ''} · mín. ${np.minStay} n${state === 'res' ? ' · reservado' : state === 'block' ? ' · bloqueado' : shut ? ' · cerrado para la venta' : ''}`}
+                      title={`${p.internalName} · ${fmtDate(d)} · ${money(np.price, p.currency)}${np.source === 'season' ? ` (${np.season?.name})` : np.source === 'override' ? ' (cargada a mano)' : np.source === 'weekend' ? ' (fin de semana)' : ''}${!seasonal && np.source !== 'override' ? '' : ` · ${moneyCents(channelPrice(np.price, markup), p.currency)} en Airbnb y Booking`} · mín. ${np.minStay} n${state === 'res' ? ' · reservado' : state === 'block' ? ' · bloqueado' : shut ? ' · cerrado para la venta' : ''}`}
                       className={cn(
                         'relative flex shrink-0 cursor-cell flex-col items-center justify-center border-l border-line/70 text-xs tnum transition-colors',
                         np.source === 'season' && (np.season?.type === 'high' ? 'bg-warn-soft/60' : 'bg-info-soft/60'),
@@ -157,7 +175,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
                       style={{ width: DAY_W, height: 46 }}
                     >
                       {np.source === 'override' && (seasonal || np.price !== p.basePrice) && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />}
-                      <span className={cn('font-medium', np.source === 'override' && (seasonal || np.price !== p.basePrice) && !state && 'text-accent', !seasonal && np.source !== 'override' && 'text-soft')}>{state === 'block' ? <Ban className="size-3.5" /> : !seasonal && np.source !== 'override' ? '—' : np.price}</span>
+                      <span className={cn('font-medium', np.source === 'override' && (seasonal || np.price !== p.basePrice) && !state && 'text-accent', !seasonal && np.source !== 'override' && 'text-soft')}>{state === 'block' ? <Ban className="size-3.5" /> : !seasonal && np.source !== 'override' ? '—' : amount(shown(np.price))}</span>
                       {np.minStay !== p.minStay && <span className="mt-0.5 text-[9px] leading-none text-muted">mín. {np.minStay}</span>}
                       {shut && <Lock className="absolute bottom-1 left-1 size-2.5 text-bad/70" />}
                     </div>
@@ -177,7 +195,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 const WD_LABEL = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
-function BulkModal({ initial, onClose }: { initial: BulkInit; onClose: () => void }) {
+function BulkModal({ initial, onClose, markup }: { initial: BulkInit; onClose: () => void; markup: number }) {
   const { properties, run } = useStore();
   const active = properties.filter((p) => p.active);
   const [mode, setMode] = useState<'rates' | 'block'>('rates');
@@ -257,8 +275,13 @@ function BulkModal({ initial, onClose }: { initial: BulkInit; onClose: () => voi
               </div>
             </fieldset>
             <div className="rounded-xl border border-line p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium text-ink">Precio por noche</span>{three(priceMode, setPriceMode)}</div>
-              {priceMode === 'set' && <div className="mt-3 max-w-48"><NumberInput value={price} onChange={setPrice} min={1} prefix={currencies.length === 1 ? SYMBOL[currencies[0]] : undefined} placeholder="Importe" autoFocus aria-label="Precio por noche" /></div>}
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium text-ink">Precio por noche en la web</span>{three(priceMode, setPriceMode)}</div>
+              {priceMode === 'set' && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="w-48"><NumberInput value={price} onChange={setPrice} min={1} prefix={currencies.length === 1 ? SYMBOL[currencies[0]] : undefined} placeholder="Importe" autoFocus aria-label="Precio por noche en la web" /></div>
+                  {Number(price) > 0 && currencies.length <= 1 && <span className="text-xs text-muted">En Airbnb y Booking: <strong className="text-ink">{moneyCents(channelPrice(Number(price), markup), currencies[0] ?? 'USD')}</strong> (+{amount(markup)} %)</span>}
+                </div>
+              )}
               {priceMode === 'set' && currencies.length > 1 && <p className="mt-2 text-xs text-warn">Elegiste departamentos con monedas distintas: el número se aplica tal cual a cada uno, en su moneda.</p>}
               {priceMode === 'reset' && <p className="mt-2 text-xs text-muted">Se borra la tarifa cargada y vuelve a regir el precio base, de fin de semana o de temporada.</p>}
             </div>

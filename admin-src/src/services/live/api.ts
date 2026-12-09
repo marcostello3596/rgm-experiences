@@ -85,6 +85,8 @@ export interface WebConfig {
   arsRate: number;
   transferUSD: string;
   transferARS: string;
+  /** Cuánto más caros que la web están Airbnb y Booking.com, en %. Lo aplica Beds24 (multiplicador); el PMS lo muestra en Tarifas. */
+  channelMarkupPct: number;
   updatedAt?: string | null;
 }
 

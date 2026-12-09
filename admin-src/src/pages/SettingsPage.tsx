@@ -12,6 +12,7 @@ import { uid } from '@/lib/cn';
 import { Avatar, Badge, Button, Card, CardHeader, DL, Field, IconButton, Input, Notice, NumberInput, PageHeader, Select, Tabs, Textarea, Toggle } from '@/ui/primitives';
 import { confirm } from '@/ui/overlays';
 import { WebBookingSettings } from '@/features/WebBookingSettings';
+import { ChannelMarkupSettings } from '@/features/ChannelMarkupSettings';
 
 type Tab = 'negocio' | 'general' | 'moneda' | 'zona' | 'usuarios' | 'notificaciones' | 'canales' | 'politicas' | 'web' | 'seguridad';
 const TABS: { value: Tab; label: string }[] = [
@@ -147,6 +148,7 @@ export default function SettingsPage() {
         })}
       </form>
 
+      {tab === 'canales' && <ChannelMarkupSettings />}
       {tab === 'usuarios' && <Users />}
 
       {tab === 'web' && <WebBookingSettings />}

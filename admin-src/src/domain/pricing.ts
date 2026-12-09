@@ -11,6 +11,11 @@ export interface NightPrice {
 }
 
 export const rateKey = (propertyId: ID, date: ISODate): string => `${propertyId}|${date}`;
+
+/** Precio en Airbnb y Booking.com: el de la web más el recargo de los canales (lo aplica Beds24 con el multiplicador). */
+export const channelPrice = (price: number, markupPct: number): number => Math.round(price * (100 + markupPct)) / 100;
+/** Multiplicador que va en Beds24 para ese recargo (20 % → "*1.2"). */
+export const beds24Multiplier = (markupPct: number): string => `*${Math.round((100 + markupPct) * 1e4) / 1e6}`;
 export const indexRates = (rates: Rate[]): Map<string, Rate> => new Map(rates.map((r) => [rateKey(r.propertyId, r.date), r]));
 
 /**
