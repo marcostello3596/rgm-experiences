@@ -342,16 +342,16 @@ export const CATALOG: CatalogEntry[] = [
       "TV",
       "Ropa blanca"
     ],
-    "basePrice": 0
+    "basePrice": 55
   },
   { slug: 'pedro-molina', names: ['Pedro Molina', 'Pedro Molina 367'], publicName: 'Apartamento Pedro Molina', bedrooms: 1, beds: 2, bathrooms: 1,
-    photos: gal('pedro-molina', 10), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 },
+    photos: gal('pedro-molina', 10), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 37 },
   { slug: 'catamarca', names: ['Catamarca', 'Catamarca 83'], publicName: 'Apartamento Catamarca', bedrooms: 1, beds: 1, bathrooms: 1,
-    photos: gal('catamarca', 9), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 },
-  { slug: 'pasaje-san-martin-clasico', names: ['Pasaje San Martín · Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1'], publicName: 'Apartamento Pasaje San Martín · Clásico', bedrooms: 2, beds: 2, bathrooms: 1,
-    photos: gal('pasaje-san-martin-clasico', 16), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Cafetera', 'TV', 'Ropa blanca'], basePrice: 0 },
-  { slug: 'pasaje-san-martin-comic', names: ['Pasaje San Martín · Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2'], publicName: 'Apartamento Pasaje San Martín · Cómic', bedrooms: 1, beds: 1, bathrooms: 1,
-    photos: gal('pasaje-san-martin-comic', 18), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 0 }
+    photos: gal('catamarca', 9), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 32 },
+  { slug: 'pasaje-san-martin-clasico', names: ['Pasaje San Martín · Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1', 'Galería Clásico', 'Galería San Martín Clásico', 'Clásico'], publicName: 'Apartamento Pasaje San Martín · Clásico', bedrooms: 2, beds: 2, bathrooms: 1,
+    photos: gal('pasaje-san-martin-clasico', 16), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Cafetera', 'TV', 'Ropa blanca'], basePrice: 75 },
+  { slug: 'pasaje-san-martin-comic', names: ['Pasaje San Martín · Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2', 'Galería Cómic', 'Galería San Martín Cómic', 'Cómic'], publicName: 'Apartamento Pasaje San Martín · Cómic', bedrooms: 1, beds: 1, bathrooms: 1,
+    photos: gal('pasaje-san-martin-comic', 18), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 60 }
 ];
 
 function gal(slug: string, n: number): string[] { return Array.from({ length: n }, (_, i) => `/img/apts/${slug}/${String(i + 1).padStart(2, '0')}.jpg`); }

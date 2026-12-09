@@ -239,6 +239,8 @@ export interface Rate {
   date: ISODate;
   price?: number;
   minStay?: number;
+  /** Cerrado para la venta en Beds24 (0 unidades): esa noche no se reserva ni en la web ni en los canales. */
+  closed?: boolean;
 }
 
 export interface Season {

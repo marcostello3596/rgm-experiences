@@ -193,10 +193,11 @@ export const mockServices: Services = {
             const rate = index.get(key) ?? { propertyId, date };
             if (change.price !== undefined) { if (change.price === null) delete rate.price; else rate.price = change.price; }
             if (change.minStay !== undefined) { if (change.minStay === null) delete rate.minStay; else rate.minStay = change.minStay; }
+            if (change.open !== undefined) { if (change.open) delete rate.closed; else rate.closed = true; }
             index.set(key, rate);
           }
         }
-        ds.rates = [...index.values()].filter((r) => r.price != null || r.minStay != null);
+        ds.rates = [...index.values()].filter((r) => r.price != null || r.minStay != null || r.closed);
       }),
     listSeasons: () => read((ds) => ds.seasons),
     saveSeason: (season) =>

@@ -56,6 +56,8 @@ export interface RateChange {
   /** undefined = no tocar · null = quitar la excepción y volver al precio heredado. */
   price?: number | null;
   minStay?: number | null;
+  /** true = abrir para la venta (1 unidad) · false = cerrar (0) · undefined = no tocar. Al abrir se saltean las noches reservadas. */
+  open?: boolean;
   /** Aplicar sólo a estas noches de la semana (0 = domingo … 6 = sábado). Vacío = todas. */
   weekdays?: number[];
 }

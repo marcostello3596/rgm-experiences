@@ -70,7 +70,9 @@
         minAt: function (iso) { var i = idx(iso); return (i >= 0 && min[i]) || 1; },
         noIn: function (iso) { return !!noIn[iso]; },
         noOut: function (iso) { return !!noOut[iso]; },
-        anyFree: open.indexOf('1') > -1, anySellable: false, from: null
+        // Una habitación con menos de una semana libre en todo el año está cerrada en Beds24 (sin cargar),
+        // no llena: no se usa para tachar el calendario.
+        anyFree: (open.match(/1/g) || []).length >= 7, anySellable: false, from: null
       };
       s.sellable = function (iso) { return s.free(iso) && s.price(iso) > 0; };
       // Primera noche que ya no se puede usar después de `iso`: es el último día posible de salida.
@@ -95,7 +97,8 @@
       list.forEach(function (x) { byId[x.roomId] = x; });
       APTS.forEach(function (a) {
         var raw = a.b24 ? byId[a.b24] : null;
-        if (!raw) raw = list.filter(function (x) { return [norm(x.name), norm(x.property)].some(function (y) { return y === norm(a.name) || y === norm('casa ' + a.name); }); })[0];
+        var names = [a.name, 'casa ' + a.name].concat(a.aka || []).map(norm);
+        if (!raw) raw = list.filter(function (x) { return [norm(x.name), norm(x.property)].some(function (y) { return names.indexOf(y) > -1; }); })[0];
         a._stay = raw ? stay(raw, data.start) : null;
       });
       expPrices = {};

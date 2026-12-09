@@ -7,15 +7,15 @@
  * `bedrooms: 0` se muestra como monoambiente; `null` oculta el dato.
  * `b24` es el id de la habitación en Beds24: de ahí salen precio, disponibilidad y la reserva online
  *   (va después de `zone`: src/build.py lee slug, name y zone en ese orden para armar las fichas).
- *   Si falta, se busca por nombre; sin habitación en Beds24 el departamento se consulta por WhatsApp.
+ *   Si falta, se busca por nombre o por los nombres de `aka` (cómo se llama en Beds24); sin habitación en Beds24 se consulta por WhatsApp.
  * La ficha completa de cada uno (galería, descripción, comodidades, ubicación) está en js/detail.js.
  * Todos los textos llevan { es, en, pt }. Los datos son de EJEMPLO. */
 window.RGM_CONFIG = {
   // WhatsApp del ADMINISTRADOR: acá llegan todas las consultas de la web.
   // Formato internacional sin + ni espacios (ej. 5492611234567).
-  whatsapp: '5492614671604',
+  whatsapp: '5492615077385',
   email: 'hola@rgmexperiences.com',
-  phoneLabel: '+54 9 261 467-1604',
+  phoneLabel: '+54 9 261 507-7385',
   // Redes: todavía no hay cuentas. Cuando estén, cargá los links acá y volvé a poner los íconos en el pie (src/content.html).
   instagram: '',
   facebook: '',
@@ -90,26 +90,26 @@ window.RGM_APARTMENTS = [
     bedrooms: 1, baths: 1, sleeps: 4, sleepsLabel: '3/4', parking: false
   },
   {
-    slug: 'pedro-molina', name: 'Pedro Molina', zone: 'Ciudad de Mendoza', img: 'img/apts/pedro-molina/01.jpg', img2: 'img/apts/pedro-molina/03.jpg',
+    slug: 'pedro-molina', name: 'Pedro Molina', zone: 'Ciudad de Mendoza', aka: ['Pedro Molina 367'], img: 'img/apts/pedro-molina/01.jpg', img2: 'img/apts/pedro-molina/03.jpg',
     coords: [-32.89618, -68.84567],
     tag: { es: 'Un dormitorio · Living con diván cama · Hasta 4 huéspedes', en: 'One bedroom · Living room with a daybed · Up to 4 guests', pt: 'Um quarto · Sala com divã-cama · Até 4 hóspedes' },
     bedrooms: 1, baths: 1, sleeps: 4, parking: false
   },
   {
-    slug: 'catamarca', name: 'Catamarca', zone: 'Ciudad de Mendoza', img: 'img/apts/catamarca/01.jpg', img2: 'img/apts/catamarca/02.jpg',
+    slug: 'catamarca', name: 'Catamarca', zone: 'Ciudad de Mendoza', aka: ['Catamarca 83'], img: 'img/apts/catamarca/01.jpg', img2: 'img/apts/catamarca/02.jpg',
     coords: [-32.88978, -68.83743],
     tag: { es: 'Para dos · Cama matrimonial · Cerca de la Av. San Martín y la Peatonal', en: 'For two · Double bed · Close to Av. San Martín and the pedestrian street', pt: 'Para dois · Cama de casal · Perto da Av. San Martín e do calçadão' },
     bedrooms: 1, baths: 1, sleeps: 2, parking: false
   },
   {
-    slug: 'pasaje-san-martin-clasico', name: 'Pasaje San Martín · Clásico', zone: 'Ciudad de Mendoza', img: 'img/apts/pasaje-san-martin-clasico/01.jpg', img2: 'img/apts/pasaje-san-martin-clasico/02.jpg',
+    slug: 'pasaje-san-martin-clasico', name: 'Pasaje San Martín · Clásico', zone: 'Ciudad de Mendoza', aka: ['Galería Clásico', 'Galería San Martín Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1'], img: 'img/apts/pasaje-san-martin-clasico/01.jpg', img2: 'img/apts/pasaje-san-martin-clasico/02.jpg',
     coords: [-32.89016, -68.83945],
     badge: { es: 'Edificio histórico', en: 'Historic building', pt: 'Prédio histórico' },
     tag: { es: 'Arañas de cristal y vitrales · Dos dormitorios · En el Pasaje San Martín', en: 'Crystal chandeliers and stained glass · Two bedrooms · In the Pasaje San Martín', pt: 'Lustres de cristal e vitrais · Dois quartos · No Pasaje San Martín' },
     bedrooms: 2, baths: 1, sleeps: 4, parking: false
   },
   {
-    slug: 'pasaje-san-martin-comic', name: 'Pasaje San Martín · Cómic', zone: 'Ciudad de Mendoza', img: 'img/apts/pasaje-san-martin-comic/01.jpg', img2: 'img/apts/pasaje-san-martin-comic/02.jpg',
+    slug: 'pasaje-san-martin-comic', name: 'Pasaje San Martín · Cómic', zone: 'Ciudad de Mendoza', aka: ['Galería Cómic', 'Galería San Martín Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2'], img: 'img/apts/pasaje-san-martin-comic/01.jpg', img2: 'img/apts/pasaje-san-martin-comic/02.jpg',
     coords: [-32.89016, -68.83945],
     badge: { es: 'Diseño único', en: 'One of a kind', pt: 'Design único' },
     tag: { es: 'Todo dibujado en blanco y negro · Bañera con patas · En el Pasaje San Martín', en: 'Hand-drawn in black and white · Clawfoot tub · In the Pasaje San Martín', pt: 'Todo desenhado em preto e branco · Banheira com pés · No Pasaje San Martín' },

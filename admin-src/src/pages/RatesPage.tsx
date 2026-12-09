@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, Ban, ChevronLeft, ChevronRight, Info, Pencil, Plus, Save, SlidersHorizontal, Sun, Snowflake, Trash2 } from 'lucide-react';
+import { AlertCircle, Ban, ChevronLeft, ChevronRight, Info, Lock, Pencil, Plus, Save, SlidersHorizontal, Sun, Snowflake, Trash2, Unlock } from 'lucide-react';
 import type { ID, ISODate, Property, Season } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useToday } from '@/store/hooks';
@@ -14,18 +14,20 @@ import { confirm, Modal } from '@/ui/overlays';
 
 type Tab = 'calendario' | 'reglas' | 'temporadas';
 interface Sel { r0: number; r1: number; d0: number; d1: number }
+/** Lo que abre la edición masiva: departamentos, rango y, opcionalmente, abrir para la venta. */
+interface BulkInit { propertyIds: ID[]; start: ISODate; end: ISODate; open?: boolean }
 const DAY_W = 58;
 const LEFT_W = 176;
 
 export default function RatesPage() {
   const [tab, setTab] = useState<Tab>('calendario');
-  const [bulk, setBulk] = useState<{ propertyIds: ID[]; start: ISODate; end: ISODate } | null>(null);
+  const [bulk, setBulk] = useState<BulkInit | null>(null);
   const today = useToday();
   return (
     <>
       <PageHeader
         title="Tarifas y disponibilidad"
-        description={services.mode === 'live' ? 'Precio por noche y estadía mínima de cada departamento, guardados en Beds24 (es lo que ven los canales conectados).' : 'Precio por noche de cada departamento. Los cambios se guardan sólo en la demo; con Beds24 se enviarán al inventario central.'}
+        description={services.mode === 'live' ? 'Precio por noche, estadía mínima y disponibilidad para la venta de cada departamento, guardados en Beds24 (es lo que ven la página web y los canales conectados).' : 'Precio por noche de cada departamento. Los cambios se guardan sólo en la demo; con Beds24 se enviarán al inventario central.'}
         actions={<Button variant="primary" icon={SlidersHorizontal} onClick={() => setBulk({ propertyIds: [], start: today, end: addDays(today, 7) })}>Edición masiva</Button>}
       />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'calendario', label: 'Calendario de tarifas' }, { value: 'reglas', label: 'Reglas por departamento' }, ...(services.policy.seasonalPricing ? [{ value: 'temporadas' as const, label: 'Temporadas' }] : [])]} />
@@ -39,7 +41,7 @@ export default function RatesPage() {
 
 /* ---------- Calendario de tarifas ---------- */
 
-function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISODate; end: ISODate }) => void }) {
+function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
   const seasonal = services.policy.seasonalPricing;
   const { properties, rates, seasons, reservations, blocks, propertyFilter } = useStore();
   const today = useToday();
@@ -52,6 +54,12 @@ function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISOD
   const rows = useMemo(() => properties.filter((p) => p.active && (propertyFilter === 'all' || p.id === propertyFilter)), [properties, propertyFilter]);
   const days = useMemo(() => eachDay(month, endOfMonthExclusive(month)), [month]);
   const rateIndex = useMemo(() => indexRates(rates), [rates]);
+  // Departamentos cerrados para la venta en Beds24 en los próximos 60 días (no se reservan en la web ni en los canales)
+  const closed = useMemo(() => {
+    const horizon = addDays(today, 60);
+    const ids = new Set(rates.filter((r) => r.closed && r.date >= today && r.date < horizon).map((r) => r.propertyId));
+    return properties.filter((p) => p.active && ids.has(p.id));
+  }, [rates, properties, today]);
   const busy = useMemo(() => {
     const set = new Map<string, 'res' | 'block'>();
     const end = endOfMonthExclusive(month);
@@ -94,8 +102,15 @@ function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISOD
           {seasonal && <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-info-soft ring-1 ring-info/30" />Temporada baja</li>}
           {!seasonal && <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-dashed border-soft" />Sin precio en Beds24</li>}
           <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-black/10" />Ocupado o bloqueado</li>
+          <li className="flex items-center gap-1.5"><Lock className="size-3 text-bad" />Cerrado para la venta</li>
         </ul>
       </div>
+      {closed.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-bad-soft/60 px-4 py-2.5 text-[13px] text-bad">
+          <span className="flex items-start gap-2"><Lock className="mt-0.5 size-3.5 shrink-0" /><span><strong>Cerrados para la venta en Beds24:</strong> {closed.map((p) => p.internalName).join(', ')}. En esas noches no se pueden reservar en la página web ni en Airbnb o Booking.com.</span></span>
+          <Button size="sm" icon={Unlock} onClick={() => onBulk({ propertyIds: closed.map((p) => p.id), start: today, end: addDays(today, 730), open: true })}>Abrir para la venta</Button>
+        </div>
+      )}
       <p className="border-b border-line bg-subtle px-4 py-2 text-xs text-muted">Arrastrá sobre las celdas (podés abarcar varios departamentos) para cambiar precio, estadía mínima o bloquear fechas.</p>
       {rows.length === 0 ? <EmptyState icon={Info} title="No hay departamentos activos para mostrar" /> : (
         <div className="scroll-thin overflow-auto" style={{ maxHeight: 'max(360px, calc(100dvh - 330px))' }}>
@@ -118,16 +133,18 @@ function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISOD
                 {days.map((d, i) => {
                   const np = priceForNight(p, d, rateIndex, seasons);
                   const state = busy.get(rateKey(p.id, d));
+                  const shut = !state && Boolean(rateIndex.get(rateKey(p.id, d))?.closed);
                   const selected = sel && r >= sel.r0 && r <= sel.r1 && i >= sel.d0 && i <= sel.d1;
                   return (
                     <div
                       key={d}
                       data-cell data-r={r} data-d={i}
-                      title={`${p.internalName} · ${fmtDate(d)} · ${money(np.price, p.currency)}${np.source === 'season' ? ` (${np.season?.name})` : np.source === 'override' ? ' (cargada a mano)' : np.source === 'weekend' ? ' (fin de semana)' : ''} · mín. ${np.minStay} n${state === 'res' ? ' · reservado' : state === 'block' ? ' · bloqueado' : ''}`}
+                      title={`${p.internalName} · ${fmtDate(d)} · ${money(np.price, p.currency)}${np.source === 'season' ? ` (${np.season?.name})` : np.source === 'override' ? ' (cargada a mano)' : np.source === 'weekend' ? ' (fin de semana)' : ''} · mín. ${np.minStay} n${state === 'res' ? ' · reservado' : state === 'block' ? ' · bloqueado' : shut ? ' · cerrado para la venta' : ''}`}
                       className={cn(
                         'relative flex shrink-0 cursor-cell flex-col items-center justify-center border-l border-line/70 text-xs tnum transition-colors',
                         np.source === 'season' && (np.season?.type === 'high' ? 'bg-warn-soft/60' : 'bg-info-soft/60'),
                         state && 'bg-black/[0.07] text-soft',
+                        shut && 'bg-[repeating-linear-gradient(135deg,transparent_0_5px,rgba(180,35,53,.08)_5px_7px)]',
                         !state && 'text-ink hover:bg-accent/5',
                         selected && '!bg-accent/15 ring-1 ring-accent ring-inset',
                       )}
@@ -136,6 +153,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISOD
                       {np.source === 'override' && (seasonal || np.price !== p.basePrice) && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />}
                       <span className={cn('font-medium', np.source === 'override' && (seasonal || np.price !== p.basePrice) && !state && 'text-accent', !seasonal && np.source !== 'override' && 'text-soft')}>{state === 'block' ? <Ban className="size-3.5" /> : !seasonal && np.source !== 'override' ? '—' : np.price}</span>
                       {np.minStay !== p.minStay && <span className="mt-0.5 text-[9px] leading-none text-muted">mín. {np.minStay}</span>}
+                      {shut && <Lock className="absolute bottom-1 left-1 size-2.5 text-bad/70" />}
                     </div>
                   );
                 })}
@@ -153,14 +171,15 @@ function RateCalendar({ onBulk }: { onBulk: (b: { propertyIds: ID[]; start: ISOD
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 const WD_LABEL = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
-function BulkModal({ initial, onClose }: { initial: { propertyIds: ID[]; start: ISODate; end: ISODate }; onClose: () => void }) {
+function BulkModal({ initial, onClose }: { initial: BulkInit; onClose: () => void }) {
   const { properties, run } = useStore();
   const active = properties.filter((p) => p.active);
   const [mode, setMode] = useState<'rates' | 'block'>('rates');
   const [ids, setIds] = useState<ID[]>(initial.propertyIds.length ? initial.propertyIds : []);
   const [start, setStart] = useState(initial.start);
   const [endIncl, setEndIncl] = useState(addDays(initial.end, -1));
-  const [priceMode, setPriceMode] = useState<'keep' | 'set' | 'reset'>('set');
+  const [priceMode, setPriceMode] = useState<'keep' | 'set' | 'reset'>(initial.open ? 'keep' : 'set');
+  const [sale, setSale] = useState<'keep' | 'open' | 'close'>(initial.open ? 'open' : 'keep');
   const [price, setPrice] = useState<number | ''>('');
   const [minMode, setMinMode] = useState<'keep' | 'set' | 'reset'>('keep');
   const [minStay, setMinStay] = useState<number | ''>(2);
@@ -173,7 +192,7 @@ function BulkModal({ initial, onClose }: { initial: { propertyIds: ID[]; start: 
   const nightsCount = nightsBetween(start, end);
   const currencies = [...new Set(active.filter((p) => ids.includes(p.id)).map((p) => p.currency))];
   const toggle = (id: ID) => setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
-  const nothing = mode === 'rates' && priceMode === 'keep' && minMode === 'keep';
+  const nothing = mode === 'rates' && priceMode === 'keep' && minMode === 'keep' && sale === 'keep';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -190,7 +209,8 @@ function BulkModal({ initial, onClose }: { initial: { propertyIds: ID[]; start: 
           propertyIds: ids, start, end, weekdays,
           price: priceMode === 'set' ? Number(price) : priceMode === 'reset' ? null : undefined,
           minStay: minMode === 'set' ? Number(minStay) : minMode === 'reset' ? null : undefined,
-        }), { rethrow: true, success: 'Tarifas actualizadas.' });
+          open: sale === 'open' ? true : sale === 'close' ? false : undefined,
+        }), { rethrow: true, success: sale === 'open' && priceMode === 'keep' && minMode === 'keep' ? 'Fechas abiertas para la venta.' : 'Tarifas actualizadas.' });
       }
       onClose();
     } catch (err) {
@@ -239,6 +259,14 @@ function BulkModal({ initial, onClose }: { initial: { propertyIds: ID[]; start: 
             <div className="rounded-xl border border-line p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium text-ink">Estadía mínima</span>{three(minMode, setMinMode)}</div>
               {minMode === 'set' && <div className="mt-3 max-w-48"><NumberInput value={minStay} onChange={setMinStay} min={1} step={1} aria-label="Estadía mínima en noches" /></div>}
+            </div>
+            <div className="rounded-xl border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-ink">Disponible para la venta</span>
+                <Segmented size="sm" value={sale} onChange={setSale} options={[{ value: 'keep', label: 'No cambiar' }, { value: 'open', label: 'Abrir', icon: Unlock }, { value: 'close', label: 'Cerrar', icon: Lock }]} />
+              </div>
+              {sale === 'open' && <p className="mt-2 text-xs text-muted">Esas noches quedan a la venta en la página web y en los canales conectados (las que ya tienen reserva no se tocan). Asegurate de que tengan precio.</p>}
+              {sale === 'close' && <p className="mt-2 text-xs text-muted">Nadie puede reservar esas noches por ningún canal. Para un motivo puntual (mantenimiento, uso del dueño) usá mejor “Bloquear disponibilidad”.</p>}
             </div>
           </>
         ) : (

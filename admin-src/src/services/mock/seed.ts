@@ -117,7 +117,7 @@ function buildGuests(rand: () => number, now: string): Guest[] {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  business: { name: 'RGM Experiences', legalName: '', email: '', phone: '+54 9 261 467-1604', address: 'Ciudad de Mendoza, Argentina', website: 'rgmexperiences.com' },
+  business: { name: 'RGM Experiences', legalName: '', email: '', phone: '+54 9 261 507-7385', address: 'Ciudad de Mendoza, Argentina', website: 'rgmexperiences.com' },
   general: { language: 'es-AR', dateFormat: 'dd/MM/yyyy', weekStart: 'monday', defaultCalendarDays: 14 },
   currency: { reporting: 'USD', convert: false, demoRate: 1200 },
   timezone: 'America/Argentina/Mendoza',

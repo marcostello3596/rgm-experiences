@@ -113,7 +113,7 @@ async function fetchSegment(s: Segment): Promise<void> {
   if (s === 'calendar') {
     const rooms = raw.properties.flatMap((p) => (p.roomTypes ?? []).map((r) => r.id));
     raw.calendar = rooms.length
-      ? await beds24.list<B24RoomCalendar>('/inventory/rooms/calendar', { roomId: rooms, startDate: addDays(t, -30), endDate: addDays(t, FUTURE_DAYS), includePrices: true, includeMinStay: true, includeOverride: true })
+      ? await beds24.list<B24RoomCalendar>('/inventory/rooms/calendar', { roomId: rooms, startDate: addDays(t, -30), endDate: addDays(t, FUTURE_DAYS), includePrices: true, includeMinStay: true, includeNumAvail: true, includeOverride: true })
       : [];
   }
   if (s === 'messages') raw.messages = access.partner ? [] : await beds24.list<B24Message>('/bookings/messages', { maxAge: 365 });
@@ -501,6 +501,7 @@ export const liveServices: Services = {
       if (change.end <= change.start) throw new DomainError('Elegí al menos una noche.');
       if (change.price != null && !(change.price > 0)) throw new DomainError('El precio tiene que ser mayor a cero.');
       if (change.minStay != null && change.minStay < 1) throw new DomainError('La estadía mínima tiene que ser al menos 1 noche.');
+      if (change.price === undefined && change.minStay === undefined && change.open === undefined) throw new DomainError('No elegiste nada para cambiar.');
       const days = eachDay(change.start, change.end).filter((x) => !change.weekdays?.length || change.weekdays.includes(weekday(x)));
       if (!days.length) throw new DomainError('Ninguna noche del rango coincide con los días elegidos.');
       const body = change.propertyIds.map((pid) => {
@@ -509,8 +510,15 @@ export const liveServices: Services = {
         if (change.price !== undefined) values.price1 = change.price;
         // "Volver al heredado" en estadía mínima = la estadía mínima de la habitación.
         if (change.minStay !== undefined) values.minStay = change.minStay ?? p.minStay;
-        return { roomId: Number(p.external.beds24RoomId), calendar: toRanges(days).map((r) => ({ ...r, ...values })) };
-      });
+        const calendar: Record<string, unknown>[] = Object.keys(values).length ? toRanges(days).map((r) => ({ ...r, ...values })) : [];
+        if (change.open !== undefined) {
+          // Unidades a la venta (numAvail). Al abrir no se tocan las noches que ya tienen una reserva activa.
+          const taken = new Set(d.reservations.filter((r) => r.propertyId === pid && r.status !== 'cancelled').flatMap((r) => eachDay(r.checkIn, r.checkOut)));
+          const target = change.open ? days.filter((x) => !taken.has(x)) : days;
+          calendar.push(...toRanges(target).map((r) => ({ ...r, numAvail: change.open ? 1 : 0 })));
+        }
+        return { roomId: Number(p.external.beds24RoomId), calendar };
+      }).filter((x) => x.calendar.length);
       await beds24.write('/inventory/rooms/calendar', body);
       await after(['calendar'], undefined);
     },

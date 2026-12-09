@@ -277,15 +277,24 @@ export function paymentsFrom(b: B24Booking, currency: Currency): Payment[] {
 
 /* ---------- Calendario: precios y cierres ---------- */
 
+/** Precio, estadía mínima y unidades a la venta por noche. Si dos tramos tocan la misma noche, manda el último. */
 export function ratesFrom(cal: B24RoomCalendar[]): Rate[] {
-  const out: Rate[] = [];
+  const out = new Map<string, Rate>();
   for (const room of cal) {
+    const propertyId = ids.property(room.roomId);
     for (const r of room.calendar ?? []) {
-      if (r.price1 == null && r.minStay == null) continue;
-      for (const date of eachDay(r.from, addDays(r.to, 1))) out.push({ propertyId: ids.property(room.roomId), date, price: r.price1 ?? undefined, minStay: r.minStay ?? undefined });
+      if (r.price1 == null && r.minStay == null && r.numAvail == null) continue;
+      for (const date of eachDay(r.from, addDays(r.to, 1))) {
+        const key = `${propertyId}|${date}`;
+        const cur: Rate = out.get(key) ?? { propertyId, date };
+        if (r.price1 != null) cur.price = r.price1;
+        if (r.minStay != null) cur.minStay = r.minStay;
+        if (r.numAvail != null) { if (r.numAvail <= 0) cur.closed = true; else delete cur.closed; }
+        out.set(key, cur);
+      }
     }
   }
-  return out;
+  return [...out.values()].filter((x) => x.price != null || x.minStay != null || x.closed);
 }
 
 /** Fechas cerradas a mano en el calendario de Beds24 (override "blackout"): se muestran como bloqueos. */

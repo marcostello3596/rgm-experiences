@@ -121,7 +121,7 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
     setSaving(true);
     const created = await run(() => services.properties.create({
       internalName: name.trim(), publicName: name.trim(), description: '', address: address.trim(), city: city.trim(), capacity: capacity || 1, bedrooms: 1, beds: 1, bathrooms: 1,
-      photos: [], amenities: [], checkInTime: '15:00', checkOutTime: '10:00', currency: 'USD', basePrice: price || 1, cleaningFee: 0, minStay: 1, maxStay: 60, weeklyDiscount: 0, monthlyDiscount: 0, active: true, external: {},
+      photos: [], amenities: [], checkInTime: '14:00', checkOutTime: '10:00', currency: 'USD', basePrice: price || 1, cleaningFee: 0, minStay: 1, maxStay: 60, weeklyDiscount: 0, monthlyDiscount: 0, active: true, external: {},
     }), { success: 'Departamento creado. Completá el resto de los datos.' });
     setSaving(false);
     if (created) { onClose(); navigate(`/departamentos/${created.id}?tab=datos`); }
