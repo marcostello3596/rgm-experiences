@@ -516,13 +516,17 @@ export const liveServices: Services = {
         if (change.minStay !== undefined) values.minStay = change.minStay ?? p.minStay;
         const calendar: Record<string, unknown>[] = Object.keys(values).length ? toRanges(days).map((r) => ({ ...r, ...values })) : [];
         if (change.open !== undefined) {
-          // Unidades a la venta (numAvail). Al abrir no se tocan las noches que ya tienen una reserva activa.
+          // Unidades a la venta (numAvail). Al abrir no se tocan las noches que ya tienen una reserva activa
+          // ni las que quedarían sin precio (en los canales no se sabe a cuánto se venderían).
           const taken = new Set(d.reservations.filter((r) => r.propertyId === pid && r.status !== 'cancelled').flatMap((r) => eachDay(r.checkIn, r.checkOut)));
-          const target = change.open ? days.filter((x) => !taken.has(x)) : days;
+          const priced = new Set(d.rates.filter((r) => r.propertyId === pid && (r.price ?? 0) > 0).map((r) => r.date));
+          const hasPrice = (x: string) => (change.price === undefined ? priced.has(x) : change.price != null);
+          const target = change.open ? days.filter((x) => !taken.has(x) && hasPrice(x)) : days;
           calendar.push(...toRanges(target).map((r) => ({ ...r, numAvail: change.open ? 1 : 0 })));
         }
         return { roomId: Number(p.external.beds24RoomId), calendar };
       }).filter((x) => x.calendar.length);
+      if (!body.length) throw new DomainError('No quedó ninguna noche para abrir: las que tienen reserva o no tienen precio no se abren. Fijá un precio en la misma edición.');
       await beds24.write('/inventory/rooms/calendar', body);
       await after(['calendar'], undefined);
     },

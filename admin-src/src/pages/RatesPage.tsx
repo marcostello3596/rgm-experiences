@@ -60,6 +60,12 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
     const ids = new Set(rates.filter((r) => r.closed && r.date >= today && r.date < horizon).map((r) => r.propertyId));
     return properties.filter((p) => p.active && ids.has(p.id));
   }, [rates, properties, today]);
+  // Hasta dónde abrir: la última noche con precio de esos departamentos (las noches sin precio no se abren).
+  const openUntil = useMemo(() => {
+    const ids = new Set(closed.map((p) => p.id));
+    const last = rates.reduce((m, r) => (ids.has(r.propertyId) && (r.price ?? 0) > 0 && r.date > m ? r.date : m), '');
+    return last > today ? addDays(last, 1) : addDays(today, 730);
+  }, [closed, rates, today]);
   const busy = useMemo(() => {
     const set = new Map<string, 'res' | 'block'>();
     const end = endOfMonthExclusive(month);
@@ -108,7 +114,7 @@ function RateCalendar({ onBulk }: { onBulk: (b: BulkInit) => void }) {
       {closed.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-bad-soft/60 px-4 py-2.5 text-[13px] text-bad">
           <span className="flex items-start gap-2"><Lock className="mt-0.5 size-3.5 shrink-0" /><span><strong>Cerrados para la venta en Beds24:</strong> {closed.map((p) => p.internalName).join(', ')}. En esas noches no se pueden reservar en la página web ni en Airbnb o Booking.com.</span></span>
-          <Button size="sm" icon={Unlock} onClick={() => onBulk({ propertyIds: closed.map((p) => p.id), start: today, end: addDays(today, 730), open: true })}>Abrir para la venta</Button>
+          <Button size="sm" icon={Unlock} onClick={() => onBulk({ propertyIds: closed.map((p) => p.id), start: today, end: openUntil, open: true })}>Abrir para la venta</Button>
         </div>
       )}
       <p className="border-b border-line bg-subtle px-4 py-2 text-xs text-muted">Arrastrá sobre las celdas (podés abarcar varios departamentos) para cambiar precio, estadía mínima o bloquear fechas.</p>
@@ -265,7 +271,7 @@ function BulkModal({ initial, onClose }: { initial: BulkInit; onClose: () => voi
                 <span className="text-sm font-medium text-ink">Disponible para la venta</span>
                 <Segmented size="sm" value={sale} onChange={setSale} options={[{ value: 'keep', label: 'No cambiar' }, { value: 'open', label: 'Abrir', icon: Unlock }, { value: 'close', label: 'Cerrar', icon: Lock }]} />
               </div>
-              {sale === 'open' && <p className="mt-2 text-xs text-muted">Esas noches quedan a la venta en la página web y en los canales conectados (las que ya tienen reserva no se tocan). Asegurate de que tengan precio.</p>}
+              {sale === 'open' && <p className="mt-2 text-xs text-muted">Esas noches quedan a la venta en la página web y en los canales conectados. No se abren las que ya tienen reserva ni las que no tienen precio (si les fijás uno acá, sí).</p>}
               {sale === 'close' && <p className="mt-2 text-xs text-muted">Nadie puede reservar esas noches por ningún canal. Para un motivo puntual (mantenimiento, uso del dueño) usá mejor “Bloquear disponibilidad”.</p>}
             </div>
           </>
