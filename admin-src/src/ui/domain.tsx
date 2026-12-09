@@ -16,6 +16,19 @@ export function ChannelBadge({ channel, className }: { channel: ChannelId; class
   );
 }
 
+/** Canales a los que está conectado un departamento (según lo anotado en Integraciones). */
+export function ChannelLinks({ property, className, quiet }: { property: Property; className?: string; quiet?: boolean }) {
+  const booking = Boolean(property.external.bookingPropertyId);
+  const airbnb = Boolean(property.external.airbnbListingId);
+  if (!booking && !airbnb) return quiet ? null : <span className={cn('text-xs text-soft', className)}>Sin Booking.com ni Airbnb</span>;
+  return (
+    <span className={cn('inline-flex flex-wrap items-center gap-1.5', className)}>
+      {booking && <ChannelBadge channel="booking" />}
+      {airbnb && <ChannelBadge channel="airbnb" />}
+    </span>
+  );
+}
+
 export const StatusBadge = ({ status }: { status: ReservationStatus }) => <Badge tone={RES_STATUS[status].tone} dot>{RES_STATUS[status].label}</Badge>;
 export const PayBadge = ({ status }: { status: PaymentStatus }) => <Badge tone={PAY_STATUS[status].tone}>{PAY_STATUS[status].label}</Badge>;
 

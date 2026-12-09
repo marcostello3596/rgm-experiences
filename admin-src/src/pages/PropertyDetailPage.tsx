@@ -14,7 +14,7 @@ import { money, pct, plural, SYMBOL } from '@/lib/format';
 import { AMENITIES } from '@/lib/labels';
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, CardHeader, DL, EmptyState, Field, Input, Kpi, Notice, NumberInput, PageHeader, Select, Tabs, Textarea, Toggle } from '@/ui/primitives';
-import { ChannelBadge, StatusBadge } from '@/ui/domain';
+import { ChannelBadge, ChannelLinks, StatusBadge } from '@/ui/domain';
 import { useUI } from '@/features/ui-store';
 
 type Tab = 'resumen' | 'datos' | 'integraciones';
@@ -47,7 +47,7 @@ export default function PropertyDetailPage() {
     <>
       <PageHeader
         crumbs={[{ label: 'Departamentos', to: '/departamentos' }, { label: p.internalName }]}
-        title={<span className="flex flex-wrap items-center gap-2.5">{p.internalName}<Badge tone={p.active ? 'green' : 'gray'} dot>{p.active ? 'Activo' : 'Inactivo'}</Badge>{p.demo && <Badge tone="violet">Ficticio</Badge>}</span>}
+        title={<span className="flex flex-wrap items-center gap-2.5">{p.internalName}<Badge tone={p.active ? 'green' : 'gray'} dot>{p.active ? 'Activo' : 'Inactivo'}</Badge>{p.demo && <Badge tone="violet">Ficticio</Badge>}<ChannelLinks property={p} quiet /></span>}
         description={`${p.address} · ${p.city}`}
         actions={canEdit ? <><Link to="/tarifas" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink shadow-card hover:bg-subtle"><Tags className="size-4" />Tarifas</Link><Button variant="primary" icon={Plus} onClick={() => newEntry({ propertyId: p.id })} disabled={!p.active}>Nueva reserva</Button></> : undefined}
       />
@@ -216,6 +216,47 @@ function PropertyForm({ property }: { property: Property }) {
   );
 }
 
+/**
+ * A qué canales está conectado el departamento. La conexión se hace en Beds24 (Channel Manager); acá se anota el
+ * número de cada canal para verlo en Departamentos. Se guarda en la base propia: lo ve todo el equipo.
+ */
+function ChannelLinkForm({ property }: { property: Property }) {
+  const run = useStore((s) => s.run);
+  const savedB = property.external.bookingPropertyId ?? '';
+  const savedA = property.external.airbnbListingId ?? '';
+  const [booking, setBooking] = useState(savedB);
+  const [airbnb, setAirbnb] = useState(savedA);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setBooking(savedB); setAirbnb(savedA); }, [savedB, savedA]);
+  const dirty = booking.trim() !== savedB || airbnb.trim() !== savedA;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await run(() => services.properties.update(property.id, { external: { ...property.external, bookingPropertyId: booking.trim() || undefined, airbnbListingId: airbnb.trim() || undefined } }), { success: 'Canales guardados.' });
+    setSaving(false);
+  };
+  const digits = (v: string) => v.replace(/[^\d]/g, '');
+  return (
+    <form onSubmit={submit} noValidate>
+      <Card>
+        <CardHeader title="Booking.com y Airbnb" hint="La conexión se hace en Beds24 (Channel Manager). Cuando conectes este departamento, anotá acá su número: así se ve en Departamentos a qué canales está conectado. Lo ve todo el equipo." />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={<span className="flex items-center gap-2"><ChannelBadge channel="booking" />ID del alojamiento</span>} hint="El número que aparece al lado del nombre en la extranet (ej.: 17829716). Vacío = no conectado.">
+            <Input value={booking} onChange={(e) => setBooking(digits(e.target.value))} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="No conectado" aria-label="ID del alojamiento en Booking.com" />
+          </Field>
+          <Field label={<span className="flex items-center gap-2"><ChannelBadge channel="airbnb" />Número del aviso</span>} hint={savedA ? <a href={`https://www.airbnb.com/rooms/${savedA}`} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">Ver el aviso en Airbnb</a> : 'Está en Beds24 → Airbnb → View listings, o en la dirección del aviso (airbnb.com/rooms/…).'}>
+            <Input value={airbnb} onChange={(e) => setAirbnb(digits(e.target.value))} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="No conectado" aria-label="Número del aviso de Airbnb" />
+          </Field>
+        </div>
+        <div className="mt-5 flex justify-end gap-2 border-t border-line pt-4">
+          <Button onClick={() => { setBooking(savedB); setAirbnb(savedA); }} disabled={!dirty}>Descartar</Button>
+          <Button variant="primary" type="submit" icon={Save} loading={saving} disabled={!dirty}>Guardar</Button>
+        </div>
+      </Card>
+    </form>
+  );
+}
+
 const EXTERNAL_FIELDS: { key: keyof ExternalIds; label: string; hint: string }[] = [
   { key: 'beds24PropertyId', label: 'ID de propiedad en Beds24', hint: 'Identificador de la propiedad dentro de la cuenta de Beds24.' },
   { key: 'beds24RoomId', label: 'ID de habitación / unidad en Beds24', hint: 'La unidad vendible que corresponde a este departamento.' },
@@ -241,9 +282,9 @@ function IntegrationForm({ property }: { property: Property }) {
   if (services.mode === 'live') {
     return (
       <div className="max-w-3xl space-y-4">
-        <Notice tone="blue" icon={Info}>Este departamento es una habitación de Beds24. La conexión con Airbnb y Booking.com (y sus identificadores) se configura dentro de Beds24, en Canales.</Notice>
+        <ChannelLinkForm property={property} />
         <Card>
-          <CardHeader title="Identificadores" />
+          <CardHeader title="Identificadores de Beds24" />
           <DL items={[
             ['ID de propiedad en Beds24', <code className="rounded bg-black/5 px-1.5 py-0.5 text-xs">{property.external.beds24PropertyId}</code>],
             ['ID de habitación en Beds24', <code className="rounded bg-black/5 px-1.5 py-0.5 text-xs">{property.external.beds24RoomId}</code>],

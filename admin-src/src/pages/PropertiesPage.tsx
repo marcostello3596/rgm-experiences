@@ -13,7 +13,7 @@ import { money, pct } from '@/lib/format';
 import { Badge, Button, Card, EmptyState, Field, Input, NumberInput, PageHeader, Segmented } from '@/ui/primitives';
 import { DataTable, type Column } from '@/ui/DataTable';
 import { Modal } from '@/ui/overlays';
-import { PropertyPhoto } from '@/ui/domain';
+import { ChannelLinks, PropertyPhoto } from '@/ui/domain';
 
 export default function PropertiesPage() {
   const { canEdit } = useAccess();
@@ -46,6 +46,7 @@ export default function PropertiesPage() {
     { key: 'price', header: 'Precio base', cell: (p) => <span className="tnum">{money(p.basePrice, p.currency)}</span>, sort: (p) => p.basePrice, align: 'right' },
     { key: 'occ', header: 'Ocupación del mes', cell: (p) => <span className="font-medium text-ink tnum">{pct(info.get(p.id)?.occupancy ?? 0)}</span>, sort: (p) => info.get(p.id)?.occupancy ?? 0, align: 'right' },
     { key: 'next', header: 'Próxima reserva', cell: (p) => <span className="text-[13px]">{nextText(p)}</span> },
+    { key: 'channels', header: 'Canales', cell: (p) => <ChannelLinks property={p} />, sort: (p) => (p.external.bookingPropertyId ? 0 : 2) + (p.external.airbnbListingId ? 0 : 1) },
     { key: 'status', header: 'Estado', cell: (p) => <Badge tone={p.active ? 'green' : 'gray'} dot>{p.active ? 'Activo' : 'Inactivo'}</Badge>, sort: (p) => (p.active ? 0 : 1) },
   ];
 
@@ -91,6 +92,7 @@ export default function PropertiesPage() {
                     <li className="flex items-center gap-1.5"><BedDouble className="size-3.5 text-muted" />{beds(p)}</li>
                     <li className="flex items-center gap-1.5"><Bath className="size-3.5 text-muted" />{p.bathrooms} {p.bathrooms === 1 ? 'baño' : 'baños'}</li>
                   </ul>
+                  <div className="mt-3 min-h-5"><ChannelLinks property={p} /></div>
                   <div className="mt-4 border-t border-line pt-3">
                     <div className="mb-1.5 flex items-baseline justify-between text-xs"><span className="text-muted">Ocupación del mes</span><span className="font-semibold text-ink tnum">{pct(occ)}</span></div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-black/[0.06]"><div className="h-full rounded-full bg-accent" style={{ width: `${occ * 100}%` }} /></div>

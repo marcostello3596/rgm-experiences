@@ -22,6 +22,19 @@ export type ChannelId = 'airbnb' | 'booking' | 'web' | 'manual';
 export const CHANNEL_IDS: ChannelId[] = ['airbnb', 'booking', 'web', 'manual'];
 
 /** Identificadores de sistemas externos. Ninguno es obligatorio en esta etapa. */
+/**
+ * A qué canales está conectado un departamento (la conexión se hace en Beds24; acá se anota para verla en el
+ * panel). Un documento por departamento en la base propia: id = id del departamento.
+ */
+export interface ChannelLink {
+  id: ID;
+  /** ID del alojamiento en Booking.com (el número que se ve en la extranet, ej. 17829716). */
+  bookingPropertyId?: string;
+  /** Número del aviso de Airbnb (airbnb.com/rooms/…). */
+  airbnbListingId?: string;
+  updatedAt?: string;
+}
+
 export interface ExternalIds {
   beds24PropertyId?: string;
   beds24RoomId?: string;

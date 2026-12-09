@@ -1,9 +1,10 @@
 /**
- * /api/admin/store — base de datos propia del panel (experiencias, ventas, gastos, tareas). Requiere sesión.
+ * /api/admin/store — base de datos propia del panel (experiencias, ventas, gastos, tareas, canales de cada
+ * departamento). Requiere sesión.
  *   POST { action: 'load', collections: [...] }               → { data: { coleccion: [...] } }
  *   POST { action: 'sync', collection, upsert: [...], remove: [ids] }
  * Sin Supabase configurado responde 503 y el panel sigue guardando esos datos en el navegador.
- * Socios: sólo 'load', y sólo los gastos cargados a sus departamentos (el resto vuelve vacío).
+ * Socios: sólo 'load', y sólo los gastos y los canales de sus departamentos (el resto vuelve vacío).
  */
 import { checkWriteRequest, fail, json, readJson } from '../../server/http.js';
 import { authenticate } from '../../server/session.js';
@@ -27,9 +28,14 @@ export async function POST(request) {
       if (!req || req.action !== 'load') return fail(403, READ_ONLY);
       const names = (Array.isArray(req.collections) ? req.collections : []).filter((c) => COLLECTIONS.includes(c));
       const data = Object.fromEntries(names.map((n) => [n, []]));
-      if (names.includes('expenses')) {
+      const own = names.filter((n) => n === 'expenses' || n === 'channelLinks');
+      if (own.length) {
         const keys = await partnerPropertyKeys(auth.user);
-        if (keys.size) data.expenses = (await loadCollections(['expenses'])).expenses.filter((e) => e && keys.has(e.propertyId));
+        if (keys.size) {
+          const all = await loadCollections(own);
+          if (all.expenses) data.expenses = all.expenses.filter((e) => e && keys.has(e.propertyId));
+          if (all.channelLinks) data.channelLinks = all.channelLinks.filter((l) => l && keys.has(l.id));
+        }
       }
       return json({ ok: true, data });
     }

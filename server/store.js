@@ -1,5 +1,6 @@
 /**
- * Almacén propio del panel (lo que Beds24 no guarda): experiencias, ventas de experiencias, gastos y tareas.
+ * Almacén propio del panel (lo que Beds24 no guarda): experiencias, ventas de experiencias, gastos, tareas y a qué
+ * canales (Booking.com, Airbnb) está conectado cada departamento (channelLinks: un documento por departamento).
  *
  * Una sola tabla de Postgres en Supabase (supabase/pms_docs.sql): pms_docs(collection, id, data jsonb).
  * Se habla con la API REST de Supabase usando la clave de servicio, sólo desde el servidor (server/supabase.js).
@@ -7,7 +8,7 @@
 import { rest, StoreError, supabaseConfigured } from './supabase.js';
 
 export { StoreError };
-export const COLLECTIONS = ['experiences', 'experienceSales', 'expenses', 'tasks'];
+export const COLLECTIONS = ['experiences', 'experienceSales', 'expenses', 'tasks', 'channelLinks'];
 export const storeConfigured = supabaseConfigured;
 
 const inList = (ids) => `(${ids.map((x) => `"${String(x).replace(/["\\]/g, '')}"`).join(',')})`;

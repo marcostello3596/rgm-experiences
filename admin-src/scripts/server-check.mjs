@@ -166,15 +166,21 @@ db.pms_docs.push(
   { collection: 'expenses', id: 'g2', data: { id: 'g2', propertyId: 'prop_b24_2002', amount: 20 } },
   { collection: 'expenses', id: 'g3', data: { id: 'g3', propertyId: null, amount: 30 } },
   { collection: 'experienceSales', id: 'v1', data: { id: 'v1', total: 70 } },
+  { collection: 'channelLinks', id: 'prop_b24_2001', data: { id: 'prop_b24_2001', bookingPropertyId: '17829716' } },
+  { collection: 'channelLinks', id: 'prop_b24_2002', data: { id: 'prop_b24_2002', airbnbListingId: '1791407645432203571' } },
 );
-r = await call(store, 'POST', { action: 'load', collections: ['experiences', 'experienceSales', 'expenses', 'tasks'] }, partner);
+r = await call(store, 'POST', { action: 'load', collections: ['experiences', 'experienceSales', 'expenses', 'tasks', 'channelLinks'] }, partner);
 assert.deepEqual(r.body.data.expenses.map((e) => e.id), ['g1']);
 assert.deepEqual(r.body.data.experienceSales, []);
+assert.deepEqual(r.body.data.channelLinks.map((l) => l.id), ['prop_b24_2001'], 'el socio ve los canales sólo de sus departamentos');
+r = await call(store, 'POST', { action: 'sync', collection: 'channelLinks', upsert: [{ id: 'prop_b24_2001', airbnbListingId: '1' }], remove: [] }, partner);
+assert.equal(r.status, 403);
 r = await call(store, 'POST', { action: 'sync', collection: 'expenses', upsert: [{ id: 'g9', amount: 1 }], remove: [] }, partner);
 assert.equal(r.status, 403);
-r = await call(store, 'POST', { action: 'load', collections: ['expenses'] }, admin);
+r = await call(store, 'POST', { action: 'load', collections: ['expenses', 'channelLinks'] }, admin);
 assert.equal(r.body.data.expenses.length, 3, 'el administrador ve todo');
-step('base propia: el socio sólo ve gastos de su departamento y no puede guardar');
+assert.equal(r.body.data.channelLinks.length, 2);
+step('base propia: el socio sólo ve gastos y canales de su departamento y no puede guardar');
 
 r = await call(users, 'POST', { action: 'list' }, partner);
 assert.equal(r.status, 403);

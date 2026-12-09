@@ -74,21 +74,21 @@ function InfoModal({ channel, onClose }: { channel: Channel; onClose: () => void
   const key: keyof ExternalIds | null = channel.id === 'airbnb' ? 'airbnbListingId' : channel.id === 'booking' ? 'bookingPropertyId' : null;
   const mapped = key ? properties.filter((p) => p.external[key]).length : 0;
   const steps: Record<string, string[]> = {
-    airbnb: ['Conectar la cuenta de Airbnb dentro de Beds24 (se hace en Beds24, no acá).', 'Cargar en cada departamento su ID de anuncio.', 'Activar la integración de Beds24 en el backend: las reservas de Airbnb empiezan a llegar por ahí.'],
-    booking: ['Conectar el alojamiento de Booking.com dentro de Beds24.', 'Cargar en cada departamento su ID de propiedad (y de habitación, si corresponde).', 'Activar la integración de Beds24 en el backend.'],
-    web: ['Hoy el sitio público deriva las consultas a WhatsApp: no crea reservas.', 'Las reservas con canal "Página web" de este panel son ficticias.', 'Para reservas directas reales hará falta un motor de reservas conectado al mismo inventario de Beds24.'],
+    airbnb: ['La cuenta de Airbnb se conecta dentro de Beds24 (Channel Manager → Airbnb) y cada aviso se une a su departamento con "Connect" (nunca "Import as new").', 'En cada departamento, Integraciones: anotá el número del aviso. Así se ve en Departamentos qué está conectado.', 'Las reservas de Airbnb llegan solas a través de Beds24. Los precios salen de Tarifas con el recargo de Configuración → Canales.'],
+    booking: ['Cada alojamiento se pide desde la extranet (Proveedor de conectividad → Beds24) y se conecta en Beds24 (Channel Manager → Booking.com) con su Hotel Id.', 'En cada departamento, Integraciones: anotá el ID del alojamiento. Así se ve en Departamentos qué está conectado.', 'Las reservas de Booking.com llegan solas a través de Beds24. Los precios salen de Tarifas con el recargo de Configuración → Canales.'],
+    web: ['La página web reserva con seña por transferencia cuando están activas las reservas online (Configuración → Reservas web).', 'Las reservas entran a Beds24 como pendientes, con código WEB-…, y se confirman al registrar la seña.', 'Precios y disponibilidad salen de Tarifas y del calendario de Beds24.'],
     manual: ['Las reservas y los bloqueos que cargás desde Calendario o Reservas.', 'Con Beds24 activo, también se escribirán ahí para que los canales vean la disponibilidad real.'],
   };
   return (
     <Modal open onClose={onClose} title={channel.name} description={CHANNEL_STATUS[channel.status].label} footer={<Button onClick={onClose}>Cerrar</Button>}>
       <p className="text-sm leading-relaxed text-body">{channel.description}</p>
-      <h4 className="mt-5 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Cómo va a funcionar</h4>
+      <h4 className="mt-5 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Cómo funciona</h4>
       <ol className="space-y-2.5">
         {(steps[channel.id] ?? []).map((s, i) => <li key={i} className="flex gap-3 text-sm text-body"><span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-black/5 text-[11px] font-semibold text-muted">{i + 1}</span>{s}</li>)}
       </ol>
       {key && (
         <div className="mt-5 flex items-center justify-between gap-3 rounded-lg border border-line bg-subtle px-3.5 py-3 text-[13px]">
-          <span className="text-body">{mapped === 0 ? 'Ningún departamento tiene cargado su identificador todavía.' : `${plural(mapped, 'departamento tiene', 'departamentos tienen')} el identificador cargado (de ${properties.length}).`}</span>
+          <span className="text-body">{mapped === 0 ? 'Ningún departamento está anotado como conectado todavía.' : `${plural(mapped, 'departamento está conectado', 'departamentos están conectados')} (de ${properties.length}).`}</span>
           <Link to="/departamentos" onClick={onClose} className="shrink-0 font-medium text-accent hover:underline">Ir a Departamentos</Link>
         </div>
       )}

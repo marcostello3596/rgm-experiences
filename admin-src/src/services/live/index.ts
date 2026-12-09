@@ -1,8 +1,8 @@
-import type { CalendarBlock, Channel, Dataset, Expense, Experience, ExperienceSale, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
+import type { CalendarBlock, Channel, Dataset, Expense, Experience, ExperienceSale, ExternalIds, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
 import type { NewReservation, RateChange, ReservationPatch, Services } from '../contracts';
 import { addDays, eachDay, isValidDate, today as todayIn, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
-import { money } from '@/lib/format';
+import { money, plural } from '@/lib/format';
 import { BLOCK_TYPE } from '@/lib/labels';
 import { DomainError, isActive, paidOf, totalOf } from '@/domain/reservations';
 import { validateBlock, validateStay } from '@/domain/validation';
@@ -151,6 +151,13 @@ function assemble(): Dataset {
   const L = local();
   const t = today();
   const properties = propertiesFrom(raw.properties, L.propertyProfiles);
+  // A qué canales está conectado cada departamento (se anota en Integraciones; lo comparte la base propia).
+  const links = new Map(store.data.channelLinks.map((l) => [l.id, l]));
+  for (const p of properties) {
+    const l = links.get(p.id);
+    if (l?.bookingPropertyId) p.external.bookingPropertyId = l.bookingPropertyId;
+    if (l?.airbnbListingId) p.external.airbnbListingId = l.airbnbListingId;
+  }
   const byRoom = new Map(properties.map((p) => [Number(p.external.beds24RoomId), p]));
 
   const reservations: Reservation[] = [];
@@ -194,7 +201,7 @@ function assemble(): Dataset {
     tasks: store.data.tasks,
     conversations: conversationsFrom(raw.messages, bookingIndex),
     templates: L.templates,
-    channels: channels(reservations),
+    channels: channels(reservations, properties),
     sync: syncStatus(),
     settings: L.settings,
     experiences: store.data.experiences,
@@ -215,14 +222,19 @@ function assemble(): Dataset {
 
 const b2room = (propertyId: ID): number => Number(propertyId.replace('prop_b24_', ''));
 
-function channels(reservations: Reservation[]): Channel[] {
+function channels(reservations: Reservation[], properties: Property[]): Channel[] {
   const L = local();
   const n = (c: Reservation['channel']) => reservations.filter((r) => r.channel === c).length;
+  const linked = (k: 'airbnbListingId' | 'bookingPropertyId') => properties.filter((p) => p.external[k]).length;
+  const about = (k: 'airbnbListingId' | 'bookingPropertyId', c: 'airbnb' | 'booking', where: string) => {
+    const parts = [linked(k) ? `${plural(linked(k), 'departamento conectado', 'departamentos conectados')} (anotados en cada departamento, en Integraciones)` : 'Ningún departamento anotado como conectado todavía', n(c) ? `${n(c)} reservas recibidas a través de Beds24` : ''];
+    return `${parts.filter(Boolean).join(' · ')}. La conexión se hace dentro de Beds24 (Channel Manager → ${where}).`;
+  };
   return [
     { id: 'beds24', name: 'Beds24', description: `Conectado. Fuente de verdad de departamentos, reservas, disponibilidad, precios y mensajes. ${raw.properties.length} alojamientos en la cuenta.`, status: lastError ? 'error' : 'connected', lastSyncAt: L.lastSyncAt },
-    { id: 'airbnb', name: 'Airbnb', description: n('airbnb') ? `${n('airbnb')} reservas recibidas desde Airbnb a través de Beds24.` : 'Todavía no hay reservas de Airbnb. La conexión con Airbnb se hace dentro de Beds24 (Canales → Airbnb).', status: n('airbnb') ? 'active' : 'pending_config' },
-    { id: 'booking', name: 'Booking.com', description: n('booking') ? `${n('booking')} reservas recibidas desde Booking.com a través de Beds24.` : 'Todavía no hay reservas de Booking.com. La conexión se hace dentro de Beds24 (Canales → Booking.com).', status: n('booking') ? 'active' : 'pending_config' },
-    { id: 'web', name: 'Página web', description: 'El sitio todavía deriva las consultas a WhatsApp. Las reservas directas online llegarán con el motor de reservas de Beds24.', status: n('web') ? 'active' : 'pending_integration' },
+    { id: 'airbnb', name: 'Airbnb', description: about('airbnbListingId', 'airbnb', 'Airbnb'), status: linked('airbnbListingId') || n('airbnb') ? 'active' : 'pending_config' },
+    { id: 'booking', name: 'Booking.com', description: about('bookingPropertyId', 'booking', 'Booking.com'), status: linked('bookingPropertyId') || n('booking') ? 'active' : 'pending_config' },
+    { id: 'web', name: 'Página web', description: 'Reservas desde rgmexperiences.com con seña por transferencia. Se activan en Configuración → Reservas web.', status: n('web') ? 'active' : 'pending_config' },
     { id: 'manual', name: 'Reservas manuales', description: 'Las reservas y bloqueos que cargás en el panel se guardan directamente en Beds24.', status: 'active' },
   ];
 }
@@ -246,6 +258,25 @@ const need = <T,>(v: T | undefined, what: string): T => {
   if (v === undefined) throw new DomainError(`No se encontró ${what}.`);
   return v;
 };
+/** Anota a qué canales está conectado un departamento (base propia, la ve todo el equipo). */
+async function saveChannelLink(d: Dataset, id: ID, ext: ExternalIds): Promise<void> {
+  const booking = (ext.bookingPropertyId ?? '').trim();
+  const airbnb = (ext.airbnbListingId ?? '').trim();
+  if (booking && !/^\d{5,12}$/.test(booking)) throw new DomainError('El ID de Booking.com son sólo números (el que aparece al lado del nombre en la extranet, por ejemplo 17829716).');
+  if (airbnb && !/^\d{5,25}$/.test(airbnb)) throw new DomainError('El número del aviso de Airbnb son sólo números (está en la dirección del aviso: airbnb.com/rooms/…).');
+  const other = (k: 'bookingPropertyId' | 'airbnbListingId', v: string) => (v ? d.properties.find((p) => p.id !== id && p.external[k] === v) : undefined);
+  const twinB = other('bookingPropertyId', booking);
+  if (twinB) throw new DomainError(`Ese ID de Booking.com ya está anotado en ${twinB.internalName}.`);
+  const twinA = other('airbnbListingId', airbnb);
+  if (twinA) throw new DomainError(`Ese aviso de Airbnb ya está anotado en ${twinA.internalName}.`);
+  const prev = store.data.channelLinks.find((l) => l.id === id);
+  if ((prev?.bookingPropertyId ?? '') === booking && (prev?.airbnbListingId ?? '') === airbnb) return;
+  const rest = store.data.channelLinks.filter((l) => l.id !== id);
+  store.data.channelLinks = booking || airbnb
+    ? [...rest, { id, ...(booking ? { bookingPropertyId: booking } : {}), ...(airbnb ? { airbnbListingId: airbnb } : {}), updatedAt: new Date().toISOString() }]
+    : rest;
+  await persist('channelLinks');
+}
 const rawBooking = (reservationId: ID) => need(raw.bookings.find((b) => b.id === b24Number(reservationId)), 'la reserva en Beds24');
 const roomOf = (d: Dataset, propertyId: ID) => Number(need(d.properties.find((p) => p.id === propertyId), 'el departamento').external.beds24RoomId);
 
@@ -453,6 +484,7 @@ export const liveServices: Services = {
       for (const k of LOCAL_PROPERTY_FIELDS) if (k in patch) (prof as Record<string, unknown>)[k] = next[k];
       L.propertyProfiles[id] = prof;
       saveLocal();
+      if (patch.external) await saveChannelLink(d, id, patch.external);
       await after([], null);
       return clone(need(assembleAndFind(id), 'el departamento'));
     },
