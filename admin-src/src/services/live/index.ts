@@ -8,6 +8,7 @@ import { DomainError, isActive, paidOf, totalOf } from '@/domain/reservations';
 import { validateBlock, validateStay } from '@/domain/validation';
 import { syncCleaningTasks } from '@/domain/tasks';
 import { AuthError, beds24 } from './api';
+import { createBooking } from './held';
 import type { B24Booking, B24Message, B24Property, B24RoomCalendar } from './raw';
 import {
   b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingCurrency, bookingGuestFields, chargesFor, conversationsFrom, currencyInfoItems, guestFromBooking, guestIdFor, ids, isCalendarBlock,
@@ -331,8 +332,11 @@ export const liveServices: Services = {
       const property = need(d.properties.find((p) => p.id === input.propertyId), 'el departamento');
       // Si los importes están en otra moneda que la del departamento (pesos en un departamento en dólares), se marca la reserva.
       const currencyItems = currencyInfoItems({}, input.currency, property.currency);
-      const res = await beds24.write('/bookings', [{
-        roomId: roomOf(d, input.propertyId),
+      const roomId = roomOf(d, input.propertyId);
+      // Beds24 controla la disponibilidad. Si las noches están cerradas a mano (nada las ocupa), la reserva se carga igual
+      // y las noches siguen cerradas para Airbnb y Booking.com (held.ts).
+      const { result: res } = await createBooking(beds24, roomId, {
+        roomId,
         status: b24StatusOf(input.status),
         arrival: input.checkIn,
         departure: input.checkOut,
@@ -344,8 +348,7 @@ export const liveServices: Services = {
         commission: input.breakdown.channelFee,
         invoiceItems: chargesFor(input.breakdown),
         ...(currencyItems.length ? { infoItems: currencyItems } : {}),
-        actions: { checkAvailability: true },
-      }]);
+      }, { checkIn: input.checkIn, checkOut: input.checkOut });
       const id = Number(res[0]?.new?.id);
       await after(['bookings', 'calendar'], null);
       return clone(need(current!.reservations.find((r) => r.id === ids.reservation(id)), 'la reserva creada'));

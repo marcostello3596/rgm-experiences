@@ -6,8 +6,8 @@ import { useStore } from '@/store/useStore';
 import { guestName, useToday } from '@/store/hooks';
 import { services } from '@/services';
 import { DomainError, findConflict, totalOf } from '@/domain/reservations';
-import { indexRates, quoteStay } from '@/domain/pricing';
-import { addDays, fmtDate, nightsBetween } from '@/lib/dates';
+import { indexRates, quoteStay, rateKey } from '@/domain/pricing';
+import { addDays, eachDay, fmtDate, nightsBetween } from '@/lib/dates';
 import { money, plural, SYMBOL } from '@/lib/format';
 import { BLOCK_TYPE, CHANNEL, COUNTRIES, RES_STATUS } from '@/lib/labels';
 import { Button, Field, Input, Notice, NumberInput, Segmented, Select, Textarea } from '@/ui/primitives';
@@ -102,6 +102,15 @@ function EntryForm() {
     : conflict?.kind === 'block' ? `Fechas bloqueadas: ${conflict.block.reason || BLOCK_TYPE[conflict.block.type]} (${fmtDate(conflict.block.start)} al ${fmtDate(conflict.block.end)}).` : null;
   const capacityError = kind === 'reservation' && property && n(adults) + n(children) > property.capacity ? `${property.internalName} admite hasta ${property.capacity} huéspedes.` : null;
   const minStayWarn = kind === 'reservation' && quote && nights > 0 && nights < quote.minStay ? `La estadía mínima para esas fechas es de ${plural(quote.minStay, 'noche', 'noches')}. Podés guardar igual.` : null;
+  // Noches cerradas para la venta en Beds24 sin ninguna reserva ni bloqueo encima (se cerraron a propósito, por ejemplo para
+  // que Airbnb no las venda). Beds24 no deja crear reservas sobre ellas, pero el panel sí: la reserva las ocupa y siguen cerradas.
+  const heldNights = useMemo(() => {
+    if (services.mode !== 'live' || editingRes || kind !== 'reservation' || status === 'cancelled' || dateError || conflictText || !propertyId) return 0;
+    return eachDay(checkIn, checkOut).filter((x) => rateIndex.get(rateKey(propertyId, x))?.closed).length;
+  }, [editingRes, kind, status, dateError, conflictText, propertyId, checkIn, checkOut, rateIndex]);
+  const heldWarn = heldNights
+    ? `${heldNights === nights ? (nights === 1 ? 'Esa noche está cerrada' : 'Esas noches están cerradas') : `${heldNights} de las ${nights} noches ${heldNights === 1 ? 'está cerrada' : 'están cerradas'}`} para la venta en Beds24. Podés cargar la reserva igual: las noches cerradas quedan ocupadas por esta reserva y no se venden en Airbnb ni Booking.com.`
+    : null;
   const blocked = Boolean(dateError || conflictText || capacityError || lockedEdit);
 
   const submit = async (e: FormEvent) => {
@@ -175,6 +184,7 @@ function EntryForm() {
 
         {lockedEdit && <Notice tone="blue" icon={AlertCircle}>Esta reserva llegó desde {CHANNEL[editingRes!.channel].label}: se modifica en ese canal y Beds24 la actualiza sola.</Notice>}
         {conflictText && <Notice tone="red" icon={AlertCircle}>{conflictText} El día de salida de una reserva sí puede coincidir con la entrada de otra.</Notice>}
+        {heldWarn && <Notice tone="amber" icon={AlertCircle}>{heldWarn}</Notice>}
 
         {kind === 'block' ? (
           <div className="grid gap-4 sm:grid-cols-3">

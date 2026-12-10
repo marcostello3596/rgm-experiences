@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { B24Booking, B24RoomCalendar } from './raw';
-import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, guestIdFor, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
+import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, guestIdFor, heldClosedNights, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
 import { totalOf } from '@/domain/reservations';
 
 const booking = (o: Partial<B24Booking> = {}): B24Booking => ({ id: 1001, propertyId: 368016, roomId: 757554, status: 'confirmed', arrival: '2026-12-01', departure: '2026-12-04', numAdult: 2, numChild: 0, firstName: 'Ana', lastName: 'Pérez', email: 'Ana@Ejemplo.com', channel: 'direct', bookingTime: '2026-11-10T12:00:00Z', ...o });
@@ -106,5 +106,48 @@ describe('calendario', () => {
   });
   it('fechas sueltas a tramos', () => {
     expect(toRanges(['2026-12-03', '2026-12-01', '2026-12-02', '2026-12-05'])).toEqual([{ from: '2026-12-01', to: '2026-12-03' }, { from: '2026-12-05', to: '2026-12-05' }]);
+  });
+});
+
+describe('noches cerradas a mano', () => {
+  // Fin de año en Casa Potrerillos: 29/12 abierta, del 30/12 al 4/1 cerradas a mano (cero libres), 5/1 abierta.
+  const cal = [
+    { from: '2026-12-29', to: '2026-12-29', numAvail: 1, override: 'none' as const },
+    { from: '2026-12-30', to: '2027-01-04', numAvail: 0, override: 'none' as const },
+    { from: '2027-01-05', to: '2027-01-05', numAvail: 1, override: 'none' as const },
+  ];
+  const stay = (checkIn: string, checkOut: string) => ({ checkIn, checkOut });
+  const other = (o: Partial<B24Booking>) => ({ arrival: '2027-01-01', departure: '2027-01-03', status: 'confirmed' as const, ...o });
+
+  it('devuelve las noches cerradas de la estadía', () => {
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+  it('si la estadía mezcla noches abiertas y cerradas, sólo cuenta las cerradas', () => {
+    expect(heldClosedNights(stay('2026-12-29', '2027-01-02'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+    expect(heldClosedNights(stay('2027-01-03', '2027-01-06'), cal, [])).toEqual(['2027-01-03', '2027-01-04']);
+  });
+  it('sin noches cerradas, el rechazo se debe a otra cosa: null', () => {
+    expect(heldClosedNights(stay('2026-12-29', '2026-12-30'), cal, [])).toBeNull();
+    expect(heldClosedNights(stay('2027-01-05', '2027-01-07'), cal, [])).toBeNull();
+    expect(heldClosedNights(stay('2027-01-02', '2027-01-02'), cal, [])).toBeNull();
+  });
+  it('una reserva o bloqueo activo encima impide cargarla', () => {
+    for (const status of ['confirmed', 'new', 'request', 'black'] as const) {
+      expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ status })])).toBeNull();
+    }
+  });
+  it('reservas canceladas o consultas no ocupan las noches', () => {
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ status: 'cancelled' }), other({ status: 'inquiry' })])).toHaveLength(4);
+  });
+  it('el día de salida de otra reserva puede ser el de entrada, y al revés', () => {
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-30' }), other({ arrival: '2027-01-03', departure: '2027-01-05' })])).toHaveLength(4);
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-31' })])).toBeNull();
+  });
+  it('un cierre "blackout" o unidades negativas (algo la ocupa) impiden cargarla', () => {
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2027-01-04', numAvail: 0, override: 'blackout' }], [])).toBeNull();
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2026-12-31', numAvail: 0 }, { from: '2027-01-01', to: '2027-01-04', numAvail: -1 }], [])).toBeNull();
+  });
+  it('si el calendario no trae las unidades de una noche, no la cuenta como cerrada', () => {
+    expect(heldClosedNights(stay('2026-12-30', '2027-01-02'), [{ from: '2026-12-30', to: '2026-12-30', numAvail: 0 }, { from: '2026-12-31', to: '2027-01-04' }], [])).toEqual(['2026-12-30']);
   });
 });

@@ -116,19 +116,36 @@ async function bridge<T>(method: 'GET' | 'POST' | 'DELETE', path: string, opts: 
   return r.data;
 }
 
+/** Lo que dice Beds24 cuando una reserva no entra porque las noches están ocupadas o cerradas. */
+const NO_AVAILABILITY = /not available|no availability|unavailable/i;
+
 /** Mensajes frecuentes de Beds24, en castellano. */
 const KNOWN: [RegExp, string][] = [
   [/cannot delete active bookings/i, 'Beds24 no permite borrar una reserva activa: primero hay que cancelarla.'],
-  [/not available|no availability|unavailable/i, 'Beds24 no tiene disponibilidad en esas fechas (puede que un canal las haya ocupado o que estén cerradas en Beds24).'],
+  [NO_AVAILABILITY, 'Beds24 no tiene disponibilidad en esas fechas (puede que un canal las haya ocupado o que estén cerradas en Beds24).'],
 ];
 const translate = (m: string) => KNOWN.find(([re]) => re.test(m))?.[1] ?? m;
 
+/**
+ * Beds24 rechazó una escritura sólo porque no hay lugar en esas noches (ocupadas o cerradas). Tiene el mismo texto
+ * que cualquier otro error de Beds24, pero se distingue para poder revisar el calendario y, si las noches están
+ * cerradas a propósito, cargar la reserva igual (ver held.ts).
+ */
+export class AvailabilityError extends DomainError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AvailabilityError';
+  }
+}
+
 /** Convierte la respuesta de una escritura en un error legible si Beds24 rechazó algo. */
-function checkWrite(results: unknown): WriteResult[] {
+export function checkWrite(results: unknown): WriteResult[] {
   const list = (Array.isArray(results) ? results : [results]) as WriteResult[];
-  const problems = list.flatMap((r) => (r && r.success === false ? r.errors?.map((e) => translate([e.field, e.message].filter(Boolean).join(': '))) ?? ['Error sin detalle'] : []));
-  if (problems.length) throw new DomainError(`Beds24 no aceptó el cambio: ${problems.join(' · ')}`);
-  return list;
+  const raw = list.flatMap((r) => (r && r.success === false ? r.errors?.map((e) => [e.field, e.message].filter(Boolean).join(': ')) ?? ['Error sin detalle'] : []));
+  if (!raw.length) return list;
+  const text = `Beds24 no aceptó el cambio: ${raw.map(translate).join(' · ')}`;
+  // Sólo si la falta de lugar es el único motivo: con otro error, reintentar sin el control no serviría.
+  throw raw.every((m) => NO_AVAILABILITY.test(m)) ? new AvailabilityError(text) : new DomainError(text);
 }
 
 export const beds24 = {
