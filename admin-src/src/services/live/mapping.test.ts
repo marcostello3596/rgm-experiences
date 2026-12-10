@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { B24Booking, B24RoomCalendar } from './raw';
-import { blackoutsFrom, breakdownOf, channelOf, chargesFor, guestIdFor, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
+import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, guestIdFor, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
 import { totalOf } from '@/domain/reservations';
 
 const booking = (o: Partial<B24Booking> = {}): B24Booking => ({ id: 1001, propertyId: 368016, roomId: 757554, status: 'confirmed', arrival: '2026-12-01', departure: '2026-12-04', numAdult: 2, numChild: 0, firstName: 'Ana', lastName: 'Pérez', email: 'Ana@Ejemplo.com', channel: 'direct', bookingTime: '2026-11-10T12:00:00Z', ...o });
@@ -56,6 +56,31 @@ describe('Beds24 → panel', () => {
     const r = reservationFrom(booking({ notes: 'Llega tarde', infoItems: [{ id: 9, code: 'NOTA', text: '[Marcos] Pidió cuna', createTime: '2026-11-12T09:00:00Z' }, { id: 10, code: 'OTRA', text: 'x' }] }), 'prop_b24_757554', 'USD', '2026-11-13');
     expect(r).toMatchObject({ id: 'res_b24_1001', code: '1001', checkIn: '2026-12-01', checkOut: '2026-12-04', observations: 'Llega tarde', status: 'confirmed', channel: 'manual' });
     expect(r.notes).toEqual([{ id: 'note_b24_9', at: '2026-11-12T09:00:00Z', author: 'Marcos', text: 'Pidió cuna' }]);
+  });
+  it('moneda de la reserva: la del departamento salvo que lleve la marca MONEDA', () => {
+    const marked = booking({ infoItems: [{ id: 5, code: 'NOTA', text: '[Marcos] hola' }, { id: 6, code: 'moneda', text: ' ars ' }] });
+    expect(bookingCurrency(booking(), 'USD')).toBe('USD');
+    expect(bookingCurrency(marked, 'USD')).toBe('ARS');
+    expect(bookingCurrency(booking({ infoItems: [{ id: 6, code: 'MONEDA', text: 'EUR' }] }), 'USD')).toBe('USD');
+    expect(bookingCurrency(booking({ infoItems: [{ id: 6, code: 'MONEDA', text: 'USD' }] }), 'ARS')).toBe('USD');
+    // La marca no es una nota ni cambia los importes: los números quedan como están.
+    const r = reservationFrom(marked, 'prop_b24_757554', bookingCurrency(marked, 'USD'), '2026-11-13');
+    expect(r.currency).toBe('ARS');
+    expect(r.notes.map((n) => n.text)).toEqual(['hola']);
+    expect(paymentsFrom(booking({ invoiceItems: [{ id: 7, type: 'payment', amount: 20000, description: 'Efectivo' }] }), 'ARS')[0]).toMatchObject({ amount: 20000, currency: 'ARS' });
+  });
+  it('escribir la moneda: marca sólo cuando difiere del departamento', () => {
+    // Reserva nueva en pesos en un departamento en dólares → se crea la marca.
+    expect(currencyInfoItems({}, 'ARS', 'USD')).toEqual([{ code: 'MONEDA', text: 'ARS' }]);
+    // En la moneda del departamento no hace falta marca.
+    expect(currencyInfoItems({}, 'USD', 'USD')).toEqual([]);
+    // Ya marcada como corresponde: no se escribe nada.
+    expect(currencyInfoItems({ infoItems: [{ id: 6, code: 'MONEDA', text: 'ARS' }] }, 'ARS', 'USD')).toEqual([]);
+    // Pasar de pesos a dólares: se borra la marca. Pasar de un valor viejo a pesos: se corrige el texto.
+    expect(currencyInfoItems({ infoItems: [{ id: 6, code: 'MONEDA', text: 'ARS' }] }, 'USD', 'USD')).toEqual([{ id: 6 }]);
+    expect(currencyInfoItems({ infoItems: [{ id: 6, code: 'MONEDA', text: 'USD' }] }, 'ARS', 'USD')).toEqual([{ id: 6, text: 'ARS' }]);
+    // Marcas repetidas: queda una sola. Las notas no se tocan.
+    expect(currencyInfoItems({ infoItems: [{ id: 6, code: 'MONEDA', text: 'ARS' }, { id: 8, code: 'MONEDA', text: 'ARS' }, { id: 9, code: 'NOTA', text: '[x] y' }] }, 'ARS', 'USD')).toEqual([{ id: 8 }]);
   });
   it('departamentos con fotos del sitio', () => {
     const [p] = propertiesFrom([{ id: 368016, name: 'Mitre I', currency: 'USD', address: 'Mitre 753', city: 'Mendoza', checkInStart: '14:00', checkOutEnd: '10:00', roomTypes: [{ id: 757554, name: 'Mitre I', maxPeople: 4, minStay: 1, maxStay: 365 }] }], {});

@@ -10,7 +10,7 @@ import { syncCleaningTasks } from '@/domain/tasks';
 import { AuthError, beds24 } from './api';
 import type { B24Booking, B24Message, B24Property, B24RoomCalendar } from './raw';
 import {
-  b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingGuestFields, chargesFor, conversationsFrom, guestFromBooking, guestIdFor, ids, isCalendarBlock,
+  b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingCurrency, bookingGuestFields, chargesFor, conversationsFrom, currencyInfoItems, guestFromBooking, guestIdFor, ids, isCalendarBlock,
   NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
 import { findCatalog } from './catalog';
@@ -171,10 +171,12 @@ function assemble(): Dataset {
     const p = byRoom.get(b.roomId);
     if (!p) continue;
     if (b.status === 'black') { blocks.push(blockFrom(b, p.id)); continue; }
-    const r = reservationFrom(b, p.id, p.currency, t);
+    // Beds24 tiene una moneda por departamento; la reserva cargada en otra lleva la marca MONEDA.
+    const ccy = bookingCurrency(b, p.currency);
+    const r = reservationFrom(b, p.id, ccy, t);
     reservations.push(r);
     bookingIndex.set(b.id, { reservation: r });
-    payments.push(...paymentsFrom(b, p.currency));
+    payments.push(...paymentsFrom(b, ccy));
     const g = guestFromBooking(b);
     const prev = guests.get(g.id);
     const prof = L.guestProfiles[g.id];
@@ -326,6 +328,9 @@ export const liveServices: Services = {
       const d = await ds();
       validateStay(d, input);
       const guest = need(d.guests.find((g) => g.id === input.guestId), 'el huésped');
+      const property = need(d.properties.find((p) => p.id === input.propertyId), 'el departamento');
+      // Si los importes están en otra moneda que la del departamento (pesos en un departamento en dólares), se marca la reserva.
+      const currencyItems = currencyInfoItems({}, input.currency, property.currency);
       const res = await beds24.write('/bookings', [{
         roomId: roomOf(d, input.propertyId),
         status: b24StatusOf(input.status),
@@ -338,6 +343,7 @@ export const liveServices: Services = {
         price: totalOf(input.breakdown),
         commission: input.breakdown.channelFee,
         invoiceItems: chargesFor(input.breakdown),
+        ...(currencyItems.length ? { infoItems: currencyItems } : {}),
         actions: { checkAvailability: true },
       }]);
       const id = Number(res[0]?.new?.id);
@@ -366,6 +372,12 @@ export const liveServices: Services = {
         body.price = totalOf(next.breakdown);
         body.commission = next.breakdown.channelFee;
         body.invoiceItems = [...old, ...chargesFor(next.breakdown)];
+      }
+      // Cambiar la moneda no toca los importes: sólo marca (o desmarca) la reserva. Los números quedan como están.
+      if (next.currency !== r.currency) {
+        const property = need(d.properties.find((p) => p.id === next.propertyId), 'el departamento');
+        const currencyItems = currencyInfoItems(b, next.currency, property.currency);
+        if (currencyItems.length) body.infoItems = currencyItems;
       }
       if (Object.keys(body).length > 1) await beds24.write('/bookings', [body]);
       await after(['bookings', 'calendar'], null);

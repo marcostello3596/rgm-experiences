@@ -249,6 +249,7 @@ function EntryForm() {
               <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-3 text-sm">
                 <span className="text-xs text-muted">
                   {quote?.discountLabel && auto ? `${quote.discountLabel}. ` : ''}
+                  {editingRes && currency !== editingRes.currency ? `Cambiaste la moneda a ${currency}: los importes no se convierten, quedan como están. ` : ''}
                   {conv !== 1 && auto ? `Tarifa convertida con el tipo de cambio ficticio (1 USD = ${settings.currency.demoRate.toLocaleString('es-AR')} ARS). ` : ''}
                   {services.mode === 'demo' ? `La comisión es un valor ficticio (${settings.demoChannelFees[channel]} % para ${CHANNEL[channel].label}); no se le suma al huésped.` : 'La comisión del canal no se le suma al huésped.'}
                 </span>

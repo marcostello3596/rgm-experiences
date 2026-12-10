@@ -3,7 +3,7 @@ import type {
 } from '@/types';
 import { addDays, eachDay } from '@/lib/dates';
 import { PAY_METHOD } from '@/lib/labels';
-import type { B24Booking, B24InvoiceItem, B24Message, B24Property, B24Room, B24RoomCalendar, B24Status } from './raw';
+import type { B24Booking, B24InfoItem, B24InvoiceItem, B24Message, B24Property, B24Room, B24RoomCalendar, B24Status } from './raw';
 import { findCatalog } from './catalog';
 
 /**
@@ -14,6 +14,8 @@ import { findCatalog } from './catalog';
  * - Reserva con estado "black" = bloqueo. El resto son reservas.
  * - Cobros = ítems de factura tipo "payment". Cargos = ítems tipo "charge" (alojamiento, limpieza, descuento, impuestos).
  * - Notas internas = "info items" con código NOTA. Observaciones = campo `notes` de la reserva.
+ * - Moneda: Beds24 tiene una sola por departamento. Una reserva cargada en otra moneda (por ejemplo pesos en un
+ *   departamento en dólares) lleva un info item con código MONEDA y el texto ARS o USD; los importes se guardan tal cual.
  */
 
 export const ids = {
@@ -36,6 +38,7 @@ export const b24Number = (id: ID): number => {
 export const isCalendarBlock = (id: ID): boolean => id.startsWith('blk_cal_');
 
 export const NOTE_CODE = 'NOTA';
+export const CURRENCY_CODE = 'MONEDA';
 
 /* ---------- Canales y estados ---------- */
 
@@ -121,6 +124,33 @@ export function bookingGuestFields(g: Pick<Guest, 'firstName' | 'lastName' | 'em
 
 const lineTotal = (i: B24InvoiceItem): number => (typeof i.lineTotal === 'number' ? i.lineTotal : (i.qty ?? 1) * (i.amount ?? 0));
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const currencyMarks = (b: Pick<B24Booking, 'infoItems'>): B24InfoItem[] => (b.infoItems ?? []).filter((i) => (i.code ?? '').toUpperCase() === CURRENCY_CODE);
+const markCurrency = (i: B24InfoItem): Currency | null => {
+  const t = (i.text ?? '').trim().toUpperCase();
+  return t === 'ARS' || t === 'USD' ? t : null;
+};
+
+/** Moneda de los importes de una reserva: la que lleva marcada (info item MONEDA) o, si no, la de su departamento. */
+export function bookingCurrency(b: Pick<B24Booking, 'infoItems'>, propertyCurrency: Currency): Currency {
+  for (const m of currencyMarks(b)) {
+    const c = markCurrency(m);
+    if (c) return c;
+  }
+  return propertyCurrency;
+}
+
+/**
+ * Info items que hay que escribir para que los importes de la reserva queden en `to`. La marca sólo existe cuando la moneda
+ * difiere de la del departamento: si coincide se borra. Devuelve una lista vacía si ya está como corresponde.
+ */
+export function currencyInfoItems(b: Pick<B24Booking, 'infoItems'>, to: Currency, propertyCurrency: Currency): { id?: number; code?: string; text?: string }[] {
+  const marks = currencyMarks(b);
+  if (to === propertyCurrency) return marks.map((m) => ({ id: m.id }));
+  if (marks.length === 0) return [{ code: CURRENCY_CODE, text: to }];
+  const [first, ...extra] = marks;
+  return [...(markCurrency(first) === to ? [] : [{ id: first.id, text: to }]), ...extra.map((m) => ({ id: m.id }))];
+}
 
 export function breakdownOf(b: B24Booking): PriceBreakdown {
   const charges = (b.invoiceItems ?? []).filter((i) => i.type === 'charge');
