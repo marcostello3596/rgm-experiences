@@ -110,6 +110,9 @@ describe('calendario', () => {
 });
 
 describe('noches cerradas a mano', () => {
+  // Hoy es el 11/12/2026: todas estas noches son futuras.
+  const TODAY = '2026-12-11';
+  const held = (s: Parameters<typeof heldClosedNights>[0], c: Parameters<typeof heldClosedNights>[1], b: Parameters<typeof heldClosedNights>[2]) => heldClosedNights(s, c, b, TODAY);
   // Fin de año en Casa Potrerillos: 29/12 abierta, del 30/12 al 4/1 cerradas a mano (cero libres), 5/1 abierta.
   const cal = [
     { from: '2026-12-29', to: '2026-12-29', numAvail: 1, override: 'none' as const },
@@ -120,34 +123,44 @@ describe('noches cerradas a mano', () => {
   const other = (o: Partial<B24Booking>) => ({ arrival: '2027-01-01', departure: '2027-01-03', status: 'confirmed' as const, ...o });
 
   it('devuelve las noches cerradas de la estadía', () => {
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(held(stay('2026-12-30', '2027-01-03'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
   });
   it('si la estadía mezcla noches abiertas y cerradas, sólo cuenta las cerradas', () => {
-    expect(heldClosedNights(stay('2026-12-29', '2027-01-02'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
-    expect(heldClosedNights(stay('2027-01-03', '2027-01-06'), cal, [])).toEqual(['2027-01-03', '2027-01-04']);
+    expect(held(stay('2026-12-29', '2027-01-02'), cal, [])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+    expect(held(stay('2027-01-03', '2027-01-06'), cal, [])).toEqual(['2027-01-03', '2027-01-04']);
   });
   it('sin noches cerradas, el rechazo se debe a otra cosa: null', () => {
-    expect(heldClosedNights(stay('2026-12-29', '2026-12-30'), cal, [])).toBeNull();
-    expect(heldClosedNights(stay('2027-01-05', '2027-01-07'), cal, [])).toBeNull();
-    expect(heldClosedNights(stay('2027-01-02', '2027-01-02'), cal, [])).toBeNull();
+    expect(held(stay('2026-12-29', '2026-12-30'), cal, [])).toBeNull();
+    expect(held(stay('2027-01-05', '2027-01-07'), cal, [])).toBeNull();
+    expect(held(stay('2027-01-02', '2027-01-02'), cal, [])).toBeNull();
   });
   it('una reserva o bloqueo activo encima impide cargarla', () => {
     for (const status of ['confirmed', 'new', 'request', 'black'] as const) {
-      expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ status })])).toBeNull();
+      expect(held(stay('2026-12-30', '2027-01-03'), cal, [other({ status })])).toBeNull();
     }
   });
   it('reservas canceladas o consultas no ocupan las noches', () => {
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ status: 'cancelled' }), other({ status: 'inquiry' })])).toHaveLength(4);
+    expect(held(stay('2026-12-30', '2027-01-03'), cal, [other({ status: 'cancelled' }), other({ status: 'inquiry' })])).toHaveLength(4);
   });
   it('el día de salida de otra reserva puede ser el de entrada, y al revés', () => {
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-30' }), other({ arrival: '2027-01-03', departure: '2027-01-05' })])).toHaveLength(4);
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-31' })])).toBeNull();
+    expect(held(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-30' }), other({ arrival: '2027-01-03', departure: '2027-01-05' })])).toHaveLength(4);
+    expect(held(stay('2026-12-30', '2027-01-03'), cal, [other({ arrival: '2026-12-27', departure: '2026-12-31' })])).toBeNull();
   });
   it('un cierre "blackout" o unidades negativas (algo la ocupa) impiden cargarla', () => {
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2027-01-04', numAvail: 0, override: 'blackout' }], [])).toBeNull();
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2026-12-31', numAvail: 0 }, { from: '2027-01-01', to: '2027-01-04', numAvail: -1 }], [])).toBeNull();
+    expect(held(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2027-01-04', numAvail: 0, override: 'blackout' }], [])).toBeNull();
+    expect(held(stay('2026-12-30', '2027-01-03'), [{ from: '2026-12-30', to: '2026-12-31', numAvail: 0 }, { from: '2027-01-01', to: '2027-01-04', numAvail: -1 }], [])).toBeNull();
   });
   it('si el calendario no trae las unidades de una noche, no la cuenta como cerrada', () => {
-    expect(heldClosedNights(stay('2026-12-30', '2027-01-02'), [{ from: '2026-12-30', to: '2026-12-30', numAvail: 0 }, { from: '2026-12-31', to: '2027-01-04' }], [])).toEqual(['2026-12-30']);
+    expect(held(stay('2026-12-30', '2027-01-02'), [{ from: '2026-12-30', to: '2026-12-30', numAvail: 0 }, { from: '2026-12-31', to: '2027-01-04' }], [])).toEqual(['2026-12-30']);
+  });
+  it('estadía que ya empezó: las noches pasadas no se revisan (la API no las devuelve)', () => {
+    // España III: llegó el miércoles 9 y se va el viernes 11 (hoy). Sin calendario de esas noches y sin reservas encima.
+    expect(heldClosedNights(stay('2026-12-09', '2026-12-11'), [], [], TODAY)).toEqual([]);
+    // Empezó ayer y sigue: sólo cuentan las noches de hoy en adelante.
+    expect(heldClosedNights(stay('2026-12-10', '2026-12-13'), [{ from: '2026-12-11', to: '2026-12-12', numAvail: 0 }], [], TODAY)).toEqual(['2026-12-11', '2026-12-12']);
+    expect(heldClosedNights(stay('2026-12-10', '2026-12-13'), [{ from: '2026-12-11', to: '2026-12-12', numAvail: 1 }], [], TODAY)).toEqual([]);
+    // Otra reserva encima, aunque sea de noches pasadas, lo impide. También un "blackout" de hoy en adelante.
+    expect(heldClosedNights(stay('2026-12-09', '2026-12-11'), [], [other({ arrival: '2026-12-08', departure: '2026-12-10' })], TODAY)).toBeNull();
+    expect(heldClosedNights(stay('2026-12-10', '2026-12-13'), [{ from: '2026-12-11', to: '2026-12-12', numAvail: 0, override: 'blackout' }], [], TODAY)).toBeNull();
   });
 });

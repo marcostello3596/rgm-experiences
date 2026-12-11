@@ -333,8 +333,8 @@ export const liveServices: Services = {
       // Si los importes están en otra moneda que la del departamento (pesos en un departamento en dólares), se marca la reserva.
       const currencyItems = currencyInfoItems({}, input.currency, property.currency);
       const roomId = roomOf(d, input.propertyId);
-      // Beds24 controla la disponibilidad. Si las noches están cerradas a mano (nada las ocupa), la reserva se carga igual
-      // y las noches siguen cerradas para Airbnb y Booking.com (held.ts).
+      // Beds24 controla la disponibilidad. Si las noches están cerradas a mano o ya pasaron (nada las ocupa), la reserva se
+      // carga igual y las cerradas siguen cerradas para Airbnb y Booking.com (held.ts).
       const { result: res } = await createBooking(beds24, roomId, {
         roomId,
         status: b24StatusOf(input.status),
@@ -348,7 +348,7 @@ export const liveServices: Services = {
         commission: input.breakdown.channelFee,
         invoiceItems: chargesFor(input.breakdown),
         ...(currencyItems.length ? { infoItems: currencyItems } : {}),
-      }, { checkIn: input.checkIn, checkOut: input.checkOut });
+      }, { checkIn: input.checkIn, checkOut: input.checkOut }, today());
       const id = Number(res[0]?.new?.id);
       await after(['bookings', 'calendar'], null);
       return clone(need(current!.reservations.find((r) => r.id === ids.reservation(id)), 'la reserva creada'));

@@ -350,30 +350,36 @@ export const BLOCKING_STATUSES: B24Status[] = ['confirmed', 'new', 'request', 'b
  * Noches de una estadía que están cerradas a mano en Beds24 (cero unidades libres) sin que nada las ocupe.
  *
  * Beds24 no deja crear una reserva sobre noches sin unidades libres. Pero algunas se cierran a propósito (por ejemplo,
- * para que Airbnb no las venda) y las reservas que ya existen se cargan después en el panel. Esta función dice si eso es
- * lo único que impide cargarla: devuelve las noches cerradas o null si hay algo más que lo impide, para no pisarlo:
+ * para que Airbnb no las venda) y las reservas que ya existen se cargan después en el panel. Tampoco la deja crear si
+ * alguna noche ya pasó (una estadía que empezó antes de hoy), y de esas noches la API no devuelve el calendario.
+ *
+ * Esta función dice si eso es lo único que impide cargarla. Devuelve las noches de hoy en adelante cerradas a mano
+ * (vacío si sólo hay noches pasadas), o null si hay algo más que lo impide, para no pisarlo:
  *  - una reserva o bloqueo activo de la misma habitación que se superpone con la estadía,
  *  - un cierre "blackout" en el calendario,
  *  - una noche con unidades libres negativas (algo la ocupa y no se ve),
- *  - ninguna noche cerrada (el rechazo se debe a otra cosa).
+ *  - ni noches pasadas ni noches cerradas (el rechazo se debe a otra cosa).
  */
 export function heldClosedNights(
   stay: { checkIn: ISODate; checkOut: ISODate },
   calendar: B24CalendarRange[],
   bookings: Pick<B24Booking, 'arrival' | 'departure' | 'status'>[],
+  today: ISODate,
 ): ISODate[] | null {
   const nights = eachDay(stay.checkIn, stay.checkOut);
   if (!nights.length) return null;
   if (bookings.some((b) => BLOCKING_STATUSES.includes(b.status) && b.arrival < stay.checkOut && b.departure > stay.checkIn)) return null;
+  // Las noches pasadas ya no se pueden vender por ningún canal: no hay disponibilidad que cuidar.
+  const past = nights.some((night) => night < today);
   const closed: ISODate[] = [];
-  for (const night of nights) {
+  for (const night of nights.filter((x) => x >= today)) {
     const range = calendar.find((r) => r.from <= night && night <= r.to);
     if (range?.override === 'blackout') return null;
     if (range?.numAvail == null) continue;
     if (range.numAvail < 0) return null;
     if (range.numAvail === 0) closed.push(night);
   }
-  return closed.length ? closed : null;
+  return closed.length || past ? closed : null;
 }
 
 /** Agrupa fechas sueltas en tramos consecutivos (from/to inclusivos, como espera Beds24). */
