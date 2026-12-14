@@ -33,15 +33,16 @@ export default function FinancePage() {
   // Socios: ingresos de sus departamentos y los gastos cargados a ellos, sin experiencias y sin editar.
   const { partner, canEdit } = useAccess();
 
-  const filter = useMemo(() => ({ range: period.range, propertyId: propertyFilter }), [period.range, propertyFilter]);
+  // Ingresos = plata que ya entró: sólo reservas Finalizadas y experiencias Realizadas (las confirmadas todavía no se cobraron).
+  const filter = useMemo(() => ({ range: period.range, propertyId: propertyFilter, revenue: 'realized' as const }), [period.range, propertyFilter]);
   const m = useMemo(() => rangeMetrics(src, filter, view), [src, filter, view]);
   const ex = useMemo(() => expenseMetrics(src, filter, view), [src, filter, view]);
   const owed = useMemo(() => pendingPayments(src, { propertyId: propertyFilter }, view), [src, propertyFilter, view]);
   const months = useMemo(() => lastMonths(today, 6), [today]);
   const xsrc = useMemo(() => ({ experiences, experienceSales, reservations }), [experiences, experienceSales, reservations]);
   const xm = useMemo(() => experienceMetrics(xsrc, filter, view), [xsrc, filter, view]);
-  const series = useMemo(() => monthlySeries(src, months, { propertyId: propertyFilter }, view).map((s, i) => {
-    const x = experienceMetrics(xsrc, { range: months[i].range, propertyId: propertyFilter }, view);
+  const series = useMemo(() => monthlySeries(src, months, { propertyId: propertyFilter, revenue: 'realized' }, view).map((s, i) => {
+    const x = experienceMetrics(xsrc, { range: months[i].range, propertyId: propertyFilter, revenue: 'realized' }, view);
     return { ...s, xpRevenue: x.revenue, xpProfit: x.profit, expenses: expenseMetrics(src, { range: months[i].range, propertyId: propertyFilter }, view).total };
   }), [src, xsrc, months, propertyFilter, view]);
   const channels = useMemo(() => byChannel(src, filter, view), [src, filter, view]);
@@ -88,8 +89,8 @@ export default function FinancePage() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {!partner && <Kpi label="Ingresos totales" value={fmt(m.gross + xm.revenue)} icon={CircleDollarSign} hint="Alojamiento + experiencias" />}
-        <Kpi label="Alojamiento (brutos)" value={fmt(m.gross)} icon={Wallet} hint="Reservas confirmadas y finalizadas" />
+        {!partner && <Kpi label="Ingresos totales" value={fmt(m.gross + xm.revenue)} icon={CircleDollarSign} hint="Reservas finalizadas + experiencias realizadas" />}
+        <Kpi label="Alojamiento (brutos)" value={fmt(m.gross)} icon={Wallet} hint="Sólo reservas finalizadas" />
         {partner
           ? <Kpi label="Alojamiento (netos)" value={fmt(m.net)} icon={CircleDollarSign} hint="Brutos menos comisiones de canales" />
           : <Kpi label="Experiencias" value={fmt(xm.revenue)} icon={Compass} hint={`Ganancia ${fmt(xm.profit)} · costos ${fmt(xm.cost)}`} to="/experiencias" />}
@@ -105,7 +106,7 @@ export default function FinancePage() {
 
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Ingresos por mes" hint={`Últimos 6 meses · ${currency}`} />
+          <CardHeader title="Ingresos por mes" hint={`Últimos 6 meses · reservas finalizadas${partner ? '' : ' y experiencias realizadas'} · ${currency}`} />
           <BarsChart data={series.map((s) => ({ label: fmtMonthShort(s.key), net: Math.round(s.net), xp: Math.round(s.xpRevenue), expenses: Math.round(s.expenses), result: Math.round(s.net + s.xpProfit - s.expenses) }))} series={[{ key: 'net', label: 'Alojamiento neto', color: '#3d1a22' }, ...(partner ? [] : [{ key: 'xp', label: 'Experiencias', color: '#2f6fd6' }]), { key: 'expenses', label: 'Gastos', color: '#c9a37a' }, { key: 'result', label: 'Resultado', color: '#2e9e6b' }]} format={fmt} />
         </Card>
         <Card>
@@ -117,7 +118,7 @@ export default function FinancePage() {
           <div className="scroll-thin max-h-72 overflow-y-auto pr-1"><BarList items={profit.map((p) => ({ label: p.name, value: Math.round(p.value) }))} format={fmt} /></div>
         </Card>
         <Card>
-          <CardHeader title="Facturación por canal" hint="Ingresos brutos del período" />
+          <CardHeader title="Facturación por canal" hint="Brutos de las reservas finalizadas del período" />
           <Donut data={channels.map((c) => ({ name: CHANNEL[c.channel].label, value: Math.round(c.gross), color: CHANNEL[c.channel].color }))} format={fmt} center={<><span className="text-lg font-semibold text-ink tnum">{fmt(m.gross)}</span><span className="text-[11px] text-muted">brutos</span></>} />
         </Card>
       </div>

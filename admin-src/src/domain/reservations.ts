@@ -6,8 +6,18 @@ export const ACTIVE_STATUSES: ReservationStatus[] = ['confirmed', 'pending', 'co
 /** Estados que cuentan como ingreso (una reserva pendiente todavía no es ingreso). */
 export const REVENUE_STATUSES: ReservationStatus[] = ['confirmed', 'completed'];
 
+/**
+ * Qué cuenta como ingreso:
+ * - "booked" (vendido): reservas Confirmadas y Finalizadas, y experiencias Confirmadas y Realizadas. Lo usan Estadísticas,
+ *   Experiencias y la ficha de cada departamento.
+ * - "realized" (ya ingresó): sólo reservas Finalizadas y experiencias Realizadas. Lo usan Dashboard y Finanzas, porque una
+ *   reserva confirmada todavía no está pagada.
+ */
+export type RevenueBasis = 'booked' | 'realized';
+
 export const isActive = (r: Reservation): boolean => ACTIVE_STATUSES.includes(r.status);
-export const countsAsRevenue = (r: Reservation): boolean => REVENUE_STATUSES.includes(r.status);
+export const countsAsRevenue = (r: Reservation, basis: RevenueBasis = 'booked'): boolean =>
+  basis === 'realized' ? r.status === 'completed' : REVENUE_STATUSES.includes(r.status);
 export const nights = (r: Pick<Reservation, 'checkIn' | 'checkOut'>): number => nightsBetween(r.checkIn, r.checkOut);
 
 /** Total que paga el huésped. La comisión del canal NO se suma: se descuenta del neto del anfitrión. */

@@ -2,19 +2,21 @@ import type { Experience, ExperienceCategory, ExperienceSale, ID, Reservation } 
 import { EXPERIENCE_CATEGORIES } from '@/types';
 import type { DateRange } from '@/lib/dates';
 import { isValidDate } from '@/lib/dates';
-import { DomainError } from './reservations';
+import { DomainError, type RevenueBasis } from './reservations';
 import { toView, type MoneyView } from './money';
 
 /**
  * EXPERIENCIAS — reglas
  *
- * - Una venta suma ingresos si está Confirmada o Realizada, en el mes de la fecha de la salida.
+ * - Una venta suma ingresos si está Confirmada o Realizada, en el mes de la fecha de la salida. En Dashboard y
+ *   Finanzas (`revenue: 'realized'`) sólo si está Realizada.
  * - Ganancia = total − costo de esa venta. Margen = ganancia ÷ total.
  * - Por cobrar = total − cobrado (ventas Pendientes, Confirmadas o Realizadas).
  * - Con el filtro de departamento, sólo cuentan las ventas vinculadas a reservas de ese departamento.
  */
 
-export const countsAsIncome = (s: ExperienceSale): boolean => s.status === 'confirmed' || s.status === 'done';
+export const countsAsIncome = (s: ExperienceSale, basis: RevenueBasis = 'booked'): boolean =>
+  s.status === 'done' || (basis === 'booked' && s.status === 'confirmed');
 export const profitOf = (s: ExperienceSale): number => s.total - s.cost;
 export const balanceOfSale = (s: ExperienceSale): number => (s.status === 'cancelled' ? 0 : Math.max(0, s.total - s.paid));
 
@@ -100,7 +102,7 @@ export interface ExperienceSource {
   reservations: Reservation[];
 }
 
-export function experienceMetrics(src: ExperienceSource, f: { range: DateRange; propertyId?: ID | 'all' }, view: MoneyView): ExperienceMetrics {
+export function experienceMetrics(src: ExperienceSource, f: { range: DateRange; propertyId?: ID | 'all'; revenue?: RevenueBasis }, view: MoneyView): ExperienceMetrics {
   const resProp = new Map(src.reservations.map((r) => [r.id, r.propertyId]));
   const rows = new Map<ID, ExperienceRow>();
   const m: ExperienceMetrics = { sales: 0, quantity: 0, revenue: 0, cost: 0, profit: 0, margin: 0, receivable: 0, pending: 0, byExperience: [], excludedByCurrency: 0 };
@@ -110,7 +112,7 @@ export function experienceMetrics(src: ExperienceSource, f: { range: DateRange; 
     const total = toView(s.total, s.currency, view);
     if (total == null) { m.excludedByCurrency++; continue; }
     m.receivable += toView(balanceOfSale(s), s.currency, view) ?? 0;
-    if (!countsAsIncome(s)) { m.pending++; continue; }
+    if (!countsAsIncome(s, f.revenue)) { m.pending++; continue; }
     const cost = toView(s.cost, s.currency, view) ?? 0;
     m.sales++;
     m.quantity += s.quantity;

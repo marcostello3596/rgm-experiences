@@ -105,6 +105,18 @@ describe('indicadores', () => {
     expect(m.revpar).toBeCloseTo(400 / 30);
     expect(m.cancellations).toBe(1);
   });
+  it('"ya ingresó" (Dashboard y Finanzas): sólo suman las reservas finalizadas', () => {
+    const src = { reservations: [res({}), res({ id: 'r3', status: 'completed', checkIn: '2026-11-20', checkOut: '2026-11-24' }), res({ id: 'r4', status: 'pending', checkIn: '2026-11-25', checkOut: '2026-11-27' })], payments: [], properties: [prop()], blocks: [], expenses: [] };
+    const booked = rangeMetrics(src, { range }, view);
+    const realized = rangeMetrics(src, { range, revenue: 'realized' }, view);
+    expect(booked.gross).toBe(840);
+    expect(realized.gross).toBe(420);
+    expect(realized.net).toBe(380);
+    expect(realized.adr).toBe(100);
+    // Las noches, la ocupación y la cantidad de reservas no cambian: sólo los importes.
+    expect(realized.nightsSold).toBe(booked.nightsSold);
+    expect(realized.bookings).toBe(booked.bookings);
+  });
   it('reparte por noches cuando la reserva cruza el período', () => {
     const m = rangeMetrics({ reservations: [res({ checkIn: '2026-10-30', checkOut: '2026-11-03' })], payments: [], properties: [prop()], blocks: [], expenses: [] }, { range }, view);
     expect(m.nightsSold).toBe(2);

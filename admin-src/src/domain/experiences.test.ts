@@ -31,6 +31,17 @@ describe('experiencias', () => {
     expect(m.excludedByCurrency).toBe(1);
   });
 
+  it('"ya ingresó" (Dashboard y Finanzas): sólo las realizadas', () => {
+    const src = { experiences: seedCatalog(), reservations: [] as Reservation[], experienceSales: [
+      sale({ id: 'a' }), sale({ id: 'b', status: 'done', total: 100, cost: 20, paid: 100 }), sale({ id: 'c', status: 'pending' }),
+    ] };
+    const m = experienceMetrics(src, { range, revenue: 'realized' }, view);
+    expect(m.sales).toBe(1);
+    expect(m.revenue).toBe(100);
+    expect(m.profit).toBe(80);
+    expect(m.receivable).toBe(200); // lo que falta cobrar no cambia: a 100 + c 100
+  });
+
   it('con filtro de departamento cuenta sólo ventas vinculadas a reservas de ese departamento', () => {
     const r = { id: 'r1', propertyId: 'p1' } as Reservation;
     const src = { experiences: [], reservations: [r], experienceSales: [sale({ id: 'a', reservationId: 'r1' }), sale({ id: 'b' })] };

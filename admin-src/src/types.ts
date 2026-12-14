@@ -203,7 +203,7 @@ export interface Experience {
   active: boolean;
 }
 
-/** Pendiente = todavía no confirmada (no suma ingresos). Confirmada y Realizada suman. */
+/** Pendiente = todavía no confirmada (no suma ingresos). Confirmada y Realizada suman; en Dashboard y Finanzas sólo Realizada. */
 export type ExperienceSaleStatus = 'pending' | 'confirmed' | 'done' | 'cancelled';
 
 export interface ExperienceSale {

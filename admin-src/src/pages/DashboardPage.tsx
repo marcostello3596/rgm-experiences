@@ -32,18 +32,19 @@ export default function DashboardPage() {
   const [channelMetric, setChannelMetric] = useState<'bookings' | 'gross'>('bookings');
   const [propMetric, setPropMetric] = useState<'gross' | 'occupancy'>('gross');
 
-  const filter = useMemo(() => ({ range: period.range, propertyId: propertyFilter }), [period.range, propertyFilter]);
+  // Ingresos = plata que ya entró: sólo reservas Finalizadas y experiencias Realizadas (las confirmadas todavía no se cobraron).
+  const filter = useMemo(() => ({ range: period.range, propertyId: propertyFilter, revenue: 'realized' as const }), [period.range, propertyFilter]);
   const m = useMemo(() => rangeMetrics(src, filter, view), [src, filter, view]);
   const prevRange = useMemo(() => { const len = diffDays(period.range.start, period.range.end); return { start: addDays(period.range.start, -len), end: period.range.start }; }, [period.range]);
   const prev = useMemo(() => rangeMetrics(src, { ...filter, range: prevRange }, view), [src, filter, prevRange, view]);
   const owed = useMemo(() => pendingPayments(src, { propertyId: propertyFilter }, view), [src, propertyFilter, view]);
-  const series = useMemo(() => monthlySeries(src, lastMonths(today, months), { propertyId: propertyFilter }, view), [src, today, months, propertyFilter, view]);
+  const series = useMemo(() => monthlySeries(src, lastMonths(today, months), { propertyId: propertyFilter, revenue: 'realized' }, view), [src, today, months, propertyFilter, view]);
   const channels = useMemo(() => byChannel(src, filter, view), [src, filter, view]);
   const props = useMemo(() => byProperty(src, filter, view).filter((p) => p.property.active), [src, filter, view]);
   const xsrc = useMemo(() => ({ experiences, experienceSales, reservations }), [experiences, experienceSales, reservations]);
   const xm = useMemo(() => experienceMetrics(xsrc, filter, view), [xsrc, filter, view]);
   const xprev = useMemo(() => experienceMetrics(xsrc, { ...filter, range: prevRange }, view), [xsrc, filter, prevRange, view]);
-  const xseries = useMemo(() => lastMonths(today, months).map((mo) => experienceMetrics(xsrc, { range: mo.range, propertyId: propertyFilter }, view).revenue), [xsrc, today, months, propertyFilter, view]);
+  const xseries = useMemo(() => lastMonths(today, months).map((mo) => experienceMetrics(xsrc, { range: mo.range, propertyId: propertyFilter, revenue: 'realized' }, view).revenue), [xsrc, today, months, propertyFilter, view]);
 
   const { arrivals, departures } = useMemo(() => {
     const limit = addDays(today, 7);
@@ -90,18 +91,19 @@ export default function DashboardPage() {
         <Kpi label="Ocupación" value={pct(m.occupancy)} icon={Percent} hint={`${m.nightsSold} de ${m.availableNights} noches`} />
         <Kpi label="Ingresos totales" value={money(m.gross + xm.revenue)} icon={CircleDollarSign} hint={delta(m.gross + xm.revenue, prev.gross + xprev.revenue) ?? 'Sin ingresos en el período'} to="/finanzas" />
         <Kpi label="Alojamiento" value={money(m.gross)} icon={Wallet} hint={`Netos ${money(m.net)} · comisiones ${money(m.fees)}`} to="/finanzas" />
-        <Kpi label="Tarifa diaria (ADR)" value={money(m.adr)} icon={TrendingUp} hint="Alojamiento ÷ noches vendidas" />
+        <Kpi label="Tarifa diaria (ADR)" value={money(m.adr)} icon={TrendingUp} hint="Alojamiento ÷ noches de reservas finalizadas" />
         {!partner && <Kpi label="Experiencias" value={money(xm.revenue)} icon={Compass} hint={xm.sales ? `${xm.sales} ventas · ganancia ${money(xm.profit)}` : 'Sin ventas en el período'} to="/experiencias" />}
         <Kpi label="Check-ins de hoy" value={checkInsToday} icon={CalendarCheck} tone={checkInsToday ? 'green' : undefined} hint={checkInsToday ? 'Ver llegadas más abajo' : 'Sin llegadas hoy'} />
         <Kpi label="Check-outs de hoy" value={checkOutsToday} icon={DoorOpen} tone={checkOutsToday ? 'blue' : undefined} hint={checkOutsToday ? 'Ver salidas más abajo' : 'Sin salidas hoy'} />
         <Kpi label="Pendientes de pago" value={owed.count} icon={CalendarX} tone={owed.count ? 'red' : undefined} hint={owed.count ? `${money(owed.amount)} por cobrar` : 'Todo cobrado'} to="/reservas?pago=pendiente" />
         {!partner && <Kpi label="Limpiezas pendientes" value={cleaning.length} icon={SprayCan} tone={cleaning.length ? 'amber' : undefined} hint="Para hoy o atrasadas" to="/tareas" />}
       </div>
+      <p className="-mt-2 mb-4 text-xs text-muted">Ingresos: sólo reservas finalizadas{partner ? '' : ' y experiencias realizadas'}, la plata que ya entró. Una reserva confirmada suma cuando termina.</p>
       {m.excludedByCurrency > 0 && <p className="-mt-2 mb-4 text-xs text-muted">{plural(m.excludedByCurrency, 'reserva en otra moneda quedó', 'reservas en otra moneda quedaron')} fuera de los importes. Activá la conversión en Configuración → Moneda para incluirlas.</p>}
 
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Ingresos mensuales" hint={`Brutos y netos · ${view.currency}`} action={<Segmented size="sm" value={months} onChange={setMonths} options={[{ value: 6, label: '6 meses' }, { value: 12, label: '12 meses' }]} />} />
+          <CardHeader title="Ingresos mensuales" hint={`Reservas finalizadas, brutos y netos · ${view.currency}`} action={<Segmented size="sm" value={months} onChange={setMonths} options={[{ value: 6, label: '6 meses' }, { value: 12, label: '12 meses' }]} />} />
           <BarsChart data={series.map((s, i) => ({ label: fmtMonthShort(s.key), gross: Math.round(s.gross), net: Math.round(s.net), xp: Math.round(xseries[i] ?? 0) }))} series={[{ key: 'gross', label: 'Alojamiento brutos', color: '#3d1a22' }, { key: 'net', label: 'Alojamiento netos', color: '#c9a37a' }, ...(partner ? [] : [{ key: 'xp', label: 'Experiencias', color: '#2e9e6b' }])]} format={money} />
         </Card>
         <Card>

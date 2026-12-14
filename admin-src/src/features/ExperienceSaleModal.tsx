@@ -137,7 +137,7 @@ export function ExperienceSaleModal({ sale, reservationId, onClose }: { sale: Ex
           <Field label="Estado"><Select value={f.status} onChange={(e) => set({ status: e.target.value as ExperienceSaleStatus })}>{(Object.keys(EXP_STATUS) as ExperienceSaleStatus[]).map((s) => <option key={s} value={s}>{EXP_STATUS[s].label}</option>)}</Select></Field>
           <Field label="Notas" optional><Textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={1} maxLength={500} placeholder="Ej.: almuerzo de 5 pasos, vegetariano" /></Field>
         </div>
-        <p className="text-xs text-muted">Las ventas Confirmadas y Realizadas suman a los ingresos del mes de la salida. Las Pendientes todavía no.</p>
+        <p className="text-xs text-muted">Suman a los ingresos del mes de la salida: en Dashboard y Finanzas sólo las Realizadas; en Experiencias, también las Confirmadas. Las Pendientes todavía no.</p>
         {error && <Notice tone="red" icon={AlertCircle}>{error}</Notice>}
       </form>
     </Modal>

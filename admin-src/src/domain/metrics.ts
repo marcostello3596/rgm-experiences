@@ -1,7 +1,7 @@
 import type { CalendarBlock, ChannelId, Expense, ExpenseCategory, ID, Payment, Property, Reservation } from '@/types';
 import { CHANNEL_IDS, EXPENSE_CATEGORIES } from '@/types';
 import { addMonths, diffDays, endOfMonthExclusive, monthKey, nightsInRange, startOfMonth, type DateRange } from '@/lib/dates';
-import { balanceOf, countsAsRevenue, isActive, netOf, nights, roomRevenueOf, totalOf } from './reservations';
+import { balanceOf, countsAsRevenue, isActive, netOf, nights, roomRevenueOf, totalOf, type RevenueBasis } from './reservations';
 import { toView, type MoneyView } from './money';
 
 /**
@@ -10,6 +10,8 @@ import { toView, type MoneyView } from './money';
  * Estados:
  * - "Activas" = Confirmada + Pendiente + Finalizada. Ocupan el departamento.
  * - "Con ingreso" = Confirmada + Finalizada. Una reserva Pendiente todavía no cuenta como ingreso.
+ *   Con `revenue: 'realized'` (Dashboard y Finanzas) sólo las Finalizadas: la plata que ya entró. Las noches, la
+ *   ocupación y la cantidad de reservas no cambian; sólo los importes (brutos, comisiones, netos, ADR, RevPAR).
  * - Las Canceladas sólo cuentan en "Cancelaciones".
  *
  * Período [desde, hasta): las noches y los importes de una reserva se reparten en forma pareja entre sus noches,
@@ -37,6 +39,8 @@ export interface MetricsFilter {
   range: DateRange;
   propertyId?: ID | 'all';
   channel?: ChannelId | 'all';
+  /** Qué reservas suman importes (ver RevenueBasis). Por defecto, Confirmadas + Finalizadas. */
+  revenue?: RevenueBasis;
 }
 
 export interface MetricsSource {
@@ -97,7 +101,7 @@ export function rangeMetrics(src: MetricsSource, f: MetricsFilter, view: MoneyVi
       stay += total;
       lead += Math.max(0, diffDays(r.createdAt.slice(0, 10), r.checkIn));
     }
-    if (!countsAsRevenue(r) || inRange === 0 || total === 0) continue;
+    if (!countsAsRevenue(r, f.revenue) || inRange === 0 || total === 0) continue;
     const share = inRange / total;
     const g = toView(totalOf(r.breakdown) * share, r.currency, view);
     if (g == null) { excluded++; continue; }
