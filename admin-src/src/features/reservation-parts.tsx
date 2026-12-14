@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, Lock } from 'lucide-react';
-import type { PaymentMethod, Reservation } from '@/types';
+import { AlertCircle, Info, Lock, X } from 'lucide-react';
+import type { ExtraKind, PaymentMethod, Reservation, ReservationExtra } from '@/types';
 import { useStore } from '@/store/useStore';
-import { useLookup, useToday } from '@/store/hooks';
+import { useAccess, useLookup, useToday } from '@/store/hooks';
 import { services } from '@/services';
-import { balanceOf, netOf, paidOf, totalOf } from '@/domain/reservations';
-import { fmtDate } from '@/lib/dates';
+import { balanceOf, isActive, netOf, paidOf, totalOf } from '@/domain/reservations';
+import { EXTRA_KIND, extraSummary, type NewExtra } from '@/domain/extras';
+import { fmtDate, fmtShort } from '@/lib/dates';
 import { money, SYMBOL } from '@/lib/format';
 import { CHANNEL, PAY_METHOD } from '@/lib/labels';
 import { cn } from '@/lib/cn';
-import { Button, Field, Input, Notice, NumberInput, Select } from '@/ui/primitives';
+import { Button, Field, IconButton, Input, Notice, NumberInput, Segmented, Select, Toggle } from '@/ui/primitives';
 import { confirm, Modal } from '@/ui/overlays';
 import { useUI } from './ui-store';
 
@@ -21,7 +22,7 @@ export function LockedNotice({ reservation: r, className }: { reservation: Reser
   if (!isLocked(r)) return null;
   return (
     <Notice tone="blue" icon={Lock} className={className}>
-      Reserva de {CHANNEL[r.channel].label}: fechas, estado e importe se cambian en {CHANNEL[r.channel].label} y Beds24 los actualiza solo. Desde acá podés registrar pagos y agregar notas.
+      Reserva de {CHANNEL[r.channel].label}: fechas, estado e importe se cambian en {CHANNEL[r.channel].label} y Beds24 los actualiza solo. Desde acá podés registrar pagos, extras (como un check-out tardío) y notas.
     </Notice>
   );
 }
@@ -29,7 +30,14 @@ export function LockedNotice({ reservation: r, className }: { reservation: Reser
 /** Desglose del importe de una reserva. */
 export function PriceBreakdown({ reservation: r, className }: { reservation: Reservation; className?: string }) {
   const payments = useStore((s) => s.payments);
+  const run = useStore((s) => s.run);
+  const { canEdit } = useAccess();
   const demo = services.mode === 'demo';
+  const removeExtra = async (x: ReservationExtra) => {
+    if (await confirm({ title: 'Quitar extra', message: `${extraSummary(x)} · ${money(x.amount, r.currency)}. Si ya lo cobraste, el pago queda registrado igual.`, confirmLabel: 'Quitar' })) {
+      await run(() => services.reservations.removeExtra(r.id, x.id), { success: 'Extra quitado.' });
+    }
+  };
   const b = r.breakdown;
   const paid = paidOf(r.id, payments);
   const balance = balanceOf(r, payments);
@@ -45,6 +53,15 @@ export function PriceBreakdown({ reservation: r, className }: { reservation: Res
       <Row label="Limpieza" value={money(b.cleaning, r.currency)} />
       {b.discount > 0 && <Row label="Descuentos" value={money(-b.discount, r.currency)} />}
       {b.taxes > 0 && <Row label="Impuestos" value={money(b.taxes, r.currency)} />}
+      {(r.extras ?? []).map((x) => (
+        <div key={x.id} className="flex items-baseline justify-between gap-4 py-1.5 text-sm">
+          <span className="min-w-0">{extraSummary(x)} <span className="text-xs text-muted">· {fmtShort(x.date)}</span></span>
+          <span className="flex shrink-0 items-center gap-1">
+            <span className="tnum">{money(x.amount, r.currency)}</span>
+            {canEdit && r.status !== 'cancelled' && <IconButton icon={X} label="Quitar extra" tipPos="left" className="-my-1 size-6" onClick={() => void removeExtra(x)} />}
+          </span>
+        </div>
+      ))}
       <div className="my-1 border-t border-line" />
       <Row label="Total del huésped" value={money(totalOf(b), r.currency)} strong />
       <Row label="Pagos registrados" value={money(paid, r.currency)} />
@@ -143,3 +160,97 @@ function PaymentForm({ reservationId }: { reservationId: string }) {
     </Modal>
   );
 }
+
+/**
+ * Agregar un extra a la reserva sin cambiar sus fechas: por ejemplo, un huésped que se queda hasta la tarde.
+ * La noche siguiente sigue a la venta. Opcionalmente registra el pago en el mismo paso.
+ */
+export function ExtraModal({ reservation: r, onClose }: { reservation: Reservation; onClose: () => void }) {
+  const { reservations, properties, run } = useStore();
+  const look = useLookup();
+  const today = useToday();
+  const property = properties.find((p) => p.id === r.propertyId);
+  const [kind, setKind] = useState<ExtraKind>('late_checkout');
+  const [label, setLabel] = useState('');
+  const [time, setTime] = useState('');
+  const [amount, setAmount] = useState<number | ''>('');
+  const [date, setDate] = useState(r.checkOut);
+  const [paidNow, setPaidNow] = useState(false);
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const changeKind = (k: ExtraKind) => {
+    setKind(k);
+    setDate(k === 'late_checkout' ? r.checkOut : k === 'early_checkin' ? r.checkIn : today);
+  };
+  // Otra reserva del mismo departamento que entra ese día (check-out tardío) o que sale ese día (check-in temprano).
+  const others = reservations.filter((x) => x.id !== r.id && isActive(x) && x.propertyId === r.propertyId);
+  const clash = kind === 'late_checkout' ? others.find((x) => x.checkIn === date) : kind === 'early_checkin' ? others.find((x) => x.checkOut === date) : undefined;
+  const meta = EXTRA_KIND[kind];
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    const input: NewExtra = { kind, label: kind === 'other' ? label.trim() : meta.label, ...(kind !== 'other' && time ? { time } : {}), date, amount: amount === '' ? 0 : amount };
+    try {
+      await run(() => services.reservations.addExtra(r.id, input), { rethrow: true, success: paidNow ? undefined : 'Extra agregado.' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo agregar el extra.');
+      setSaving(false);
+      return;
+    }
+    // El extra ya quedó guardado: si el pago falla, se avisa pero no se vuelve a cargar el extra.
+    if (paidNow) await run(() => services.payments.create({ reservationId: r.id, date: date > today ? today : date, amount: input.amount, currency: r.currency, method, note: extraSummary(input) }), { success: 'Extra y pago registrados.' });
+    setSaving(false);
+    onClose();
+  };
+
+  return (
+    <Modal
+      open
+      size="sm"
+      onClose={onClose}
+      title={`Agregar extra · ${r.code}`}
+      description={`${look.guestName(r.guestId)} · ${look.propertyName(r.propertyId)} · ${fmtDate(r.checkIn)} al ${fmtDate(r.checkOut)}`}
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="extra-form" loading={saving}>Agregar extra</Button></>}
+    >
+      <form id="extra-form" onSubmit={submit} className="space-y-4">
+        <Segmented value={kind} onChange={changeKind} options={(Object.keys(EXTRA_KIND) as ExtraKind[]).map((k) => ({ value: k, label: EXTRA_KIND[k].label }))} />
+        {kind !== 'other' && (
+          <Notice tone="blue" icon={Info}>
+            {kind === 'late_checkout'
+              ? <>No cambia las fechas de la reserva: la noche del {fmtDate(r.checkOut)} sigue a la venta en todos los canales.</>
+              : <>No cambia las fechas de la reserva: la noche anterior al {fmtDate(r.checkIn)} sigue a la venta en todos los canales.</>}
+          </Notice>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          {kind === 'other'
+            ? <Field label="Concepto" className="col-span-2"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej.: cuna, compras de bienvenida" maxLength={60} required autoFocus /></Field>
+            : <Field label={meta.timeLabel} optional hint={kind === 'late_checkout' ? `Check-out normal: ${property?.checkOutTime ?? '—'} h` : `Check-in normal: ${property?.checkInTime ?? '—'} h`}><Input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>}
+          <Field label="Fecha"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+          <Field label={`Importe (${r.currency})`}><NumberInput value={amount} onChange={setAmount} min={0} step="0.01" prefix={SYMBOL[r.currency]} required autoFocus={kind !== 'other'} /></Field>
+        </div>
+        {clash && (
+          <Notice tone="amber" icon={AlertCircle}>
+            {kind === 'late_checkout'
+              ? <>Ese día entra otra reserva en {look.propertyName(r.propertyId)} ({clash.code}, {look.guestName(clash.guestId)}, check-in {property?.checkInTime ?? '—'} h): avisale a limpieza y al huésped que llega.</>
+              : <>Ese día sale otra reserva de {look.propertyName(r.propertyId)} ({clash.code}, check-out {property?.checkOutTime ?? '—'} h): el departamento recién se libera a esa hora.</>}
+          </Notice>
+        )}
+        <Toggle checked={paidNow} onChange={setPaidNow} label="Ya lo pagó" description="Registra también el pago del extra en la reserva." />
+        {paidNow && (
+          <Field label="Medio de pago">
+            <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+              {(Object.keys(PAY_METHOD) as PaymentMethod[]).map((m) => <option key={m} value={m}>{PAY_METHOD[m]}</option>)}
+            </Select>
+          </Field>
+        )}
+        {error && <Notice tone="red" icon={AlertCircle}>{error}</Notice>}
+        <p className="text-xs text-muted">Suma al total y al saldo de la reserva{services.mode === 'live' ? ', como un cargo más en Beds24 (no se manda a Airbnb ni a Booking.com)' : ''}. Cuenta en los ingresos cuando la reserva queda Finalizada.</p>
+      </form>
+    </Modal>
+  );
+}
+

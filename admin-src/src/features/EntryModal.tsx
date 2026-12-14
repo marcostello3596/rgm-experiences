@@ -89,7 +89,9 @@ function EntryForm() {
   }, [auto, quote, conv, channel, settings.demoChannelFees]);
 
   const manual = <T,>(setter: (v: T) => void) => (v: T) => { setAuto(false); setter(v); };
-  const breakdown = { accommodation: n(accommodation), cleaning: n(cleaning), discount: n(discount), taxes: n(taxes), channelFee: n(channelFee) };
+  // Los extras (check-out tardío, etc.) se agregan y quitan desde la ficha: acá se conservan y suman al total.
+  const extrasTotal = editingRes?.breakdown.extras ?? 0;
+  const breakdown = { accommodation: n(accommodation), cleaning: n(cleaning), discount: n(discount), taxes: n(taxes), channelFee: n(channelFee), ...(extrasTotal ? { extras: extrasTotal } : {}) };
   const total = totalOf(breakdown);
 
   const dateError = checkOut <= checkIn ? (kind === 'block' ? 'La fecha de fin tiene que ser posterior a la de inicio.' : 'El check-out tiene que ser posterior al check-in.') : null;
@@ -260,6 +262,7 @@ function EntryForm() {
                 <span className="text-xs text-muted">
                   {quote?.discountLabel && auto ? `${quote.discountLabel}. ` : ''}
                   {editingRes && currency !== editingRes.currency ? `Cambiaste la moneda a ${currency}: los importes no se convierten, quedan como están. ` : ''}
+                  {extrasTotal ? `Incluye extras por ${money(extrasTotal, currency)} (se agregan y quitan desde la ficha de la reserva). ` : ''}
                   {conv !== 1 && auto ? `Tarifa convertida con el tipo de cambio ficticio (1 USD = ${settings.currency.demoRate.toLocaleString('es-AR')} ARS). ` : ''}
                   {services.mode === 'demo' ? `La comisión es un valor ficticio (${settings.demoChannelFees[channel]} % para ${CHANNEL[channel].label}); no se le suma al huésped.` : 'La comisión del canal no se le suma al huésped.'}
                 </span>

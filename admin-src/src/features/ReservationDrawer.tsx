@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Ban, CreditCard, Pencil } from 'lucide-react';
+import { ArrowRight, Ban, Clock, CreditCard, Pencil } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { useAccess, useLookup } from '@/store/hooks';
 import { balanceOf, nights, paymentStatusOf } from '@/domain/reservations';
@@ -9,7 +10,8 @@ import { PAY_METHOD } from '@/lib/labels';
 import { Avatar, Button, DL } from '@/ui/primitives';
 import { Drawer } from '@/ui/overlays';
 import { ChannelBadge, PayBadge, PropertyPhoto, StatusBadge } from '@/ui/domain';
-import { isLocked, LockedNotice, PriceBreakdown, useReservationActions } from './reservation-parts';
+import { ExtraModal, isLocked, LockedNotice, PriceBreakdown, useReservationActions } from './reservation-parts';
+import { lateCheckoutOf } from '@/domain/extras';
 import { useUI } from './ui-store';
 
 /** Panel lateral con el resumen de una reserva (se abre desde el calendario y el dashboard). */
@@ -20,6 +22,7 @@ export function ReservationDrawer() {
   const look = useLookup();
   const actions = useReservationActions();
   const { canEdit, partner } = useAccess();
+  const [extraFor, setExtraFor] = useState<string | null>(null);
   const r = id ? reservations.find((x) => x.id === id) : undefined;
   if (!r) return null;
 
@@ -31,6 +34,7 @@ export function ReservationDrawer() {
   const day = (d: string) => <span className="capitalize">{weekdayShort(d)} {fmtDate(d)}</span>;
 
   return (
+    <>
     <Drawer
       open
       onClose={closeDrawer}
@@ -40,6 +44,7 @@ export function ReservationDrawer() {
         <>
           {editable && <Button variant="ghost" icon={Ban} className="mr-auto text-bad" onClick={async () => { if (await actions.cancel(r)) closeDrawer(); }}>Cancelar</Button>}
           {editable && <Button icon={Pencil} onClick={() => editReservation(r.id)}>Editar</Button>}
+          {canEdit && r.status !== 'cancelled' && <Button icon={Clock} onClick={() => setExtraFor(r.id)}>Agregar extra</Button>}
           {canEdit && r.status !== 'cancelled' && balance > 0.005 && <Button icon={CreditCard} onClick={() => openPayment(r.id)}>Registrar pago</Button>}
         </>
       }
@@ -65,7 +70,7 @@ export function ReservationDrawer() {
 
         <DL items={[
           ['Check-in', <>{day(r.checkIn)}<span className="ml-1 font-normal text-muted">{property?.checkInTime} h</span></>],
-          ['Check-out', <>{day(r.checkOut)}<span className="ml-1 font-normal text-muted">{property?.checkOutTime} h</span></>],
+          ['Check-out', <>{day(r.checkOut)}<span className="ml-1 font-normal text-muted">{property?.checkOutTime} h</span>{lateCheckoutOf(r) && <span className="ml-1 font-normal text-warn">· tardío{lateCheckoutOf(r)?.time ? ` hasta ${lateCheckoutOf(r)?.time} h` : ''}</span>}</>],
           ['Noches', plural(nights(r), 'noche', 'noches')],
           ['Huéspedes', `${plural(r.adults, 'adulto', 'adultos')}${r.children ? ` · ${plural(r.children, 'niño', 'niños')}` : ''}`],
         ]} />
@@ -103,5 +108,7 @@ export function ReservationDrawer() {
         </Link>
       </div>
     </Drawer>
+    {extraFor === r.id && <ExtraModal reservation={r} onClose={() => setExtraFor(null)} />}
+    </>
   );
 }

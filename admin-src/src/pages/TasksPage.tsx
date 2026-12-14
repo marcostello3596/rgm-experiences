@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { AlertCircle, CalendarDays, Check, CheckCircle2, MessageSquareText, Pencil, Play, Plus, RotateCcw, SprayCan, Trash2, User, Wrench } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, CheckCircle2, Clock, MessageSquareText, Pencil, Play, Plus, RotateCcw, SprayCan, Trash2, User, Wrench } from 'lucide-react';
 import type { Task, TaskPriority, TaskStatus, TaskType } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useLookup, useToday } from '@/store/hooks';
@@ -7,6 +7,7 @@ import { services } from '@/services';
 import { addDays, fmtShort, weekdayShort } from '@/lib/dates';
 import { plural } from '@/lib/format';
 import { TASK_PRIORITY, TASK_STATUS, TASK_TYPE } from '@/lib/labels';
+import { lateCheckoutOf } from '@/domain/extras';
 import { cn } from '@/lib/cn';
 import { Badge, Button, Card, Field, IconButton, Input, Notice, PageHeader, Segmented, Select, Textarea } from '@/ui/primitives';
 import { confirm, Modal } from '@/ui/overlays';
@@ -14,7 +15,7 @@ import { confirm, Modal } from '@/ui/overlays';
 type Scope = 'today' | 'week' | 'all';
 
 export default function TasksPage() {
-  const { tasks, propertyFilter, settings, run } = useStore();
+  const { tasks, reservations, propertyFilter, settings, run } = useStore();
   const look = useLookup();
   const today = useToday();
   const [scope, setScope] = useState<Scope>('week');
@@ -46,6 +47,9 @@ export default function TasksPage() {
 
   const card = (t: Task) => {
     const late = t.status !== 'done' && t.date < today;
+    // Check-out tardío: el huésped se queda hasta la tarde, la limpieza empieza después.
+    const res = t.type === 'cleaning' && t.reservationId ? reservations.find((r) => r.id === t.reservationId) : undefined;
+    const lateOut = res && res.checkOut === t.date ? lateCheckoutOf(res) : undefined;
     return (
       <li key={t.id} className={cn('rounded-xl border bg-surface p-3 shadow-card', late ? 'border-bad/30' : 'border-line')}>
         <div className="flex items-start justify-between gap-2">
@@ -55,6 +59,7 @@ export default function TasksPage() {
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <Badge tone={late ? 'red' : t.date === today ? 'wine' : 'gray'}><CalendarDays className="size-3" />{late ? `Atrasada · ${fmtShort(t.date)}` : t.date === today ? 'Hoy' : <span className="capitalize">{weekdayShort(t.date)} {fmtShort(t.date)}</span>}</Badge>
           {t.priority !== 'normal' && <Badge tone={TASK_PRIORITY[t.priority].tone}>Prioridad {TASK_PRIORITY[t.priority].label.toLowerCase()}</Badge>}
+          {lateOut && <Badge tone="amber"><Clock className="size-3" />Sale {lateOut.time ? `a las ${lateOut.time}` : 'más tarde'}</Badge>}
           {t.type === 'maintenance' && t.status === 'in_progress' && <Badge tone="blue">En proceso</Badge>}
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted"><User className="size-3" />{t.assignee || 'Sin responsable'}</p>

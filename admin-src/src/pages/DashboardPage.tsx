@@ -6,6 +6,7 @@ import { useStore } from '@/store/useStore';
 import { useAccess, useLookup, useMetricsSource, useMoneyView, useToday } from '@/store/hooks';
 import { byChannel, byProperty, lastMonths, monthlySeries, pendingPayments, rangeMetrics } from '@/domain/metrics';
 import { experienceMetrics } from '@/domain/experiences';
+import { lateCheckoutOf } from '@/domain/extras';
 import { fmtView, viewCaption } from '@/domain/money';
 import { isActive, nights, paymentStatusOf } from '@/domain/reservations';
 import { addDays, diffDays, fmtMonthShort, fmtShort, weekdayShort } from '@/lib/dates';
@@ -158,10 +159,12 @@ export default function DashboardPage() {
             <ul className="divide-y divide-line border-t border-line">
               {departures.slice(0, 8).map((r) => {
                 const t = cleaningByReservation.get(r.id);
+                const late = lateCheckoutOf(r);
                 return (
                   <li key={r.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
                     <span className="w-20 shrink-0 text-xs text-muted">{when(r.checkOut)}</span>
                     <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink">{look.guestName(r.guestId)}</span><span className="block truncate text-xs text-muted">{look.propertyName(r.propertyId)}</span></span>
+                    {late && <Badge tone="amber">Sale {late.time ? `${late.time} h` : 'tarde'}</Badge>}
                     {partner ? null : t ? <Badge tone={TASK_STATUS[t.status].tone}>Limpieza {TASK_STATUS[t.status].label.toLowerCase()}</Badge> : <Badge>Sin limpieza</Badge>}
                     <Button size="sm" variant="ghost" onClick={() => openDrawer(r.id)}>Ver</Button>
                   </li>

@@ -6,12 +6,13 @@ import { money, plural } from '@/lib/format';
 import { BLOCK_TYPE } from '@/lib/labels';
 import { DomainError, isActive, paidOf, totalOf } from '@/domain/reservations';
 import { validateBlock, validateStay } from '@/domain/validation';
+import { validateExtra } from '@/domain/extras';
 import { syncCleaningTasks } from '@/domain/tasks';
 import { AuthError, beds24 } from './api';
 import { createBooking } from './held';
 import type { B24Booking, B24Message, B24Property, B24RoomCalendar } from './raw';
 import {
-  b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingCurrency, bookingGuestFields, chargesFor, conversationsFrom, currencyInfoItems, guestFromBooking, guestIdFor, ids, isCalendarBlock,
+  b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingCurrency, bookingGuestFields, chargesFor, conversationsFrom, currencyInfoItems, extraDescription, guestFromBooking, guestIdFor, ids, isCalendarBlock, isExtraCharge,
   NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
 import { findCatalog } from './catalog';
@@ -370,9 +371,11 @@ export const liveServices: Services = {
       if (next.status !== r.status) body.status = b24StatusOf(next.status);
       if (next.observations !== r.observations) body.notes = next.observations;
       if (next.guestId !== r.guestId) Object.assign(body, bookingGuestFields(need(d.guests.find((g) => g.id === next.guestId), 'el huésped')));
-      if (JSON.stringify(next.breakdown) !== JSON.stringify(r.breakdown)) {
-        const old = (b.invoiceItems ?? []).filter((i) => i.type === 'charge').map((i) => ({ id: i.id }));
-        body.price = totalOf(next.breakdown);
+      // Los extras (check-out tardío, etc.) no se tocan al editar: se agregan y quitan aparte.
+      const base = (x: Reservation['breakdown']) => JSON.stringify([x.accommodation, x.cleaning, x.discount, x.taxes, x.channelFee]);
+      if (base(next.breakdown) !== base(r.breakdown)) {
+        const old = (b.invoiceItems ?? []).filter((i) => i.type === 'charge' && !isExtraCharge(i)).map((i) => ({ id: i.id }));
+        body.price = totalOf({ ...next.breakdown, extras: 0 });
         body.commission = next.breakdown.channelFee;
         body.invoiceItems = [...old, ...chargesFor(next.breakdown)];
       }
@@ -413,6 +416,25 @@ export const liveServices: Services = {
     removeNote: async (id: ID, noteId: ID) => {
       await beds24.write('/bookings', [{ id: b24Number(id), infoItems: [{ id: b24Number(noteId) }] }]);
       await after(['bookings'], undefined);
+    },
+    // Un extra es un cargo más en la factura de Beds24: no cambia fechas ni disponibilidad. Se puede cargar también a
+    // reservas de Airbnb o Booking.com (no se manda al canal), como los pagos.
+    addExtra: async (id: ID, extra) => {
+      const d = await ds();
+      const r = need(d.reservations.find((x) => x.id === id), 'la reserva');
+      if (r.status === 'cancelled') throw new DomainError('La reserva está cancelada.');
+      validateExtra(extra);
+      await beds24.write('/bookings', [{ id: b24Number(id), invoiceItems: [{ type: 'charge', qty: 1, amount: extra.amount, description: extraDescription(extra) }] }]);
+      await after(['bookings'], null);
+      return clone(need(current!.reservations.find((x) => x.id === id), 'la reserva'));
+    },
+    removeExtra: async (id: ID, extraId: ID) => {
+      const d = await ds();
+      const r = need(d.reservations.find((x) => x.id === id), 'la reserva');
+      need(r.extras?.find((x) => x.id === extraId), 'el extra');
+      await beds24.write('/bookings', [{ id: b24Number(id), invoiceItems: [{ id: b24Number(extraId) }] }]);
+      await after(['bookings'], null);
+      return clone(need(current!.reservations.find((x) => x.id === id), 'la reserva'));
     },
   },
 

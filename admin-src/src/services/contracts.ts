@@ -2,6 +2,7 @@ import type {
   CalendarBlock, ChannelId, Channel, Conversation, Dataset, Expense, Experience, ExperienceSale, Guest, ID, ISODate, Message, MessageTemplate, Note, Payment, Property,
   Rate, Reservation, Season, Settings, SyncStatus, Task,
 } from '@/types';
+import type { NewExtra } from '@/domain/extras';
 
 /**
  * CONTRATOS DE SERVICIOS
@@ -27,6 +28,9 @@ export interface ReservationProvider {
   remove(id: ID): Promise<void>;
   addNote(id: ID, text: string, author: string): Promise<Note>;
   removeNote(id: ID, noteId: ID): Promise<void>;
+  /** Cargo extra que no cambia las fechas (ej.: check-out tardío): la noche siguiente sigue a la venta. */
+  addExtra(id: ID, extra: NewExtra): Promise<Reservation>;
+  removeExtra(id: ID, extraId: ID): Promise<Reservation>;
 }
 
 export interface PaymentProvider {

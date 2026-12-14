@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, CalendarRange, ClipboardList, Compass, CreditCard, Globe, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
+import { Ban, CalendarRange, ClipboardList, Clock, Compass, CreditCard, Globe, Plus, History, Mail, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from 'lucide-react';
 import { useStore } from '@/store/useStore';
 import { useAccess, useLookup } from '@/store/hooks';
 import { services } from '@/services';
@@ -11,10 +11,11 @@ import { EXP_STATUS, PAY_METHOD } from '@/lib/labels';
 import { Avatar, Badge, Button, Card, CardHeader, DL, EmptyState, IconButton, Notice, PageHeader, Tabs, Textarea } from '@/ui/primitives';
 import { confirm } from '@/ui/overlays';
 import { ChannelBadge, PayBadge, PropertyPhoto, StatusBadge } from '@/ui/domain';
-import { isLocked, LockedNotice, PriceBreakdown, useReservationActions } from '@/features/reservation-parts';
+import { ExtraModal, isLocked, LockedNotice, PriceBreakdown, useReservationActions } from '@/features/reservation-parts';
 import { useUI } from '@/features/ui-store';
 import { ExperienceSaleModal } from '@/features/ExperienceSaleModal';
 import { balanceOfSale, profitOf } from '@/domain/experiences';
+import { lateCheckoutOf } from '@/domain/extras';
 import type { ExperienceSale } from '@/types';
 
 type Tab = 'resumen' | 'huesped' | 'pagos' | 'experiencias' | 'historial' | 'notas';
@@ -25,6 +26,7 @@ export default function ReservationDetailPage() {
   const tab = (params.get('tab') ?? 'resumen') as Tab;
   const { reservations, payments, conversations, settings, session, run, experienceSales } = useStore();
   const [xsale, setXsale] = useState<ExperienceSale | 'new' | null>(null);
+  const [extraOpen, setExtraOpen] = useState(false);
   const look = useLookup();
   const { editReservation, openPayment } = useUI();
   const actions = useReservationActions();
@@ -67,6 +69,7 @@ export default function ReservationDetailPage() {
             {canEdit && !isLocked(r) && <Button variant="ghost" icon={Trash2} className="text-bad" onClick={() => void actions.remove(r, '/reservas')}>Eliminar</Button>}
             {editable && <Button icon={Ban} onClick={() => void actions.cancel(r)}>Cancelar</Button>}
             {editable && <Button icon={Pencil} onClick={() => editReservation(r.id)}>Editar</Button>}
+            {payable && <Button icon={Clock} onClick={() => setExtraOpen(true)}>Agregar extra</Button>}
             {payable && <Button variant="primary" icon={CreditCard} onClick={() => openPayment(r.id)} disabled={balance <= 0.005}>Registrar pago</Button>}
           </>
         }
@@ -98,7 +101,7 @@ export default function ReservationDetailPage() {
               </Link>
               <DL cols={3} items={[
                 ['Check-in', <>{day(r.checkIn)} <span className="font-normal text-muted">{property?.checkInTime} h</span></>],
-                ['Check-out', <>{day(r.checkOut)} <span className="font-normal text-muted">{property?.checkOutTime} h</span></>],
+                ['Check-out', <>{day(r.checkOut)} <span className="font-normal text-muted">{property?.checkOutTime} h</span>{lateCheckoutOf(r) && <span className="ml-1 font-normal text-warn">· tardío{lateCheckoutOf(r)?.time ? ` hasta ${lateCheckoutOf(r)?.time} h` : ''}</span>}</>],
                 ['Noches', plural(nights(r), 'noche', 'noches')],
                 ['Huéspedes', `${plural(r.adults, 'adulto', 'adultos')}${r.children ? ` · ${plural(r.children, 'niño', 'niños')}` : ''}`],
                 ['Canal de origen', <ChannelBadge channel={r.channel} />],
@@ -120,7 +123,7 @@ export default function ReservationDetailPage() {
             )}
           </div>
           <Card className="self-start">
-            <CardHeader title="Desglose del importe" hint={`Importes en ${r.currency}`} />
+            <CardHeader title="Desglose del importe" hint={`Importes en ${r.currency}`} action={payable && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setExtraOpen(true)}>Extra</Button>} />
             <PriceBreakdown reservation={r} />
           </Card>
         </div>
@@ -174,6 +177,7 @@ export default function ReservationDetailPage() {
         </Card>
       )}
       {xsale && <ExperienceSaleModal sale={xsale === 'new' ? null : xsale} reservationId={r.id} onClose={() => setXsale(null)} />}
+      {extraOpen && <ExtraModal reservation={r} onClose={() => setExtraOpen(false)} />}
 
       {tab === 'pagos' && (
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">

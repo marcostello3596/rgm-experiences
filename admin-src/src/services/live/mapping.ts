@@ -1,8 +1,9 @@
 import type {
-  BlockType, CalendarBlock, ChannelId, Conversation, Currency, Guest, HistoryEntry, ID, ISODate, Note, Payment, PaymentMethod, PriceBreakdown, Property, Rate, Reservation, ReservationStatus,
+  BlockType, CalendarBlock, ChannelId, Conversation, Currency, ExtraKind, Guest, HistoryEntry, ID, ISODate, Note, Payment, PaymentMethod, PriceBreakdown, Property, Rate, Reservation, ReservationExtra, ReservationStatus,
 } from '@/types';
 import { addDays, eachDay } from '@/lib/dates';
 import { PAY_METHOD } from '@/lib/labels';
+import { EXTRA_KIND, type NewExtra } from '@/domain/extras';
 import type { B24Booking, B24CalendarRange, B24InfoItem, B24InvoiceItem, B24Message, B24Property, B24Room, B24RoomCalendar, B24Status } from './raw';
 import { findCatalog } from './catalog';
 
@@ -25,6 +26,7 @@ export const ids = {
   block: (bookingId: number) => `blk_b24_${bookingId}`,
   calendarBlock: (roomId: number, from: string) => `blk_cal_${roomId}_${from}`,
   payment: (itemId: number) => `pay_b24_${itemId}`,
+  extra: (itemId: number) => `xtra_b24_${itemId}`,
   note: (itemId: number) => `note_b24_${itemId}`,
   conversation: (bookingId: number) => `cnv_b24_${bookingId}`,
 };
@@ -153,9 +155,13 @@ export function currencyInfoItems(b: Pick<B24Booking, 'infoItems'>, to: Currency
 }
 
 export function breakdownOf(b: B24Booking): PriceBreakdown {
-  const charges = (b.invoiceItems ?? []).filter((i) => i.type === 'charge');
+  const all = (b.invoiceItems ?? []).filter((i) => i.type === 'charge');
+  // Los extras (check-out tardío, etc.) van aparte: no son alojamiento y no cambian la tarifa.
+  const charges = all.filter((i) => !isExtraCharge(i));
+  const extrasTotal = round2(all.filter(isExtraCharge).reduce((s, i) => s + lineTotal(i), 0));
+  const extras = extrasTotal ? { extras: extrasTotal } : {};
   const fee = Math.max(0, Number(b.commission) || 0);
-  if (charges.length === 0) return { accommodation: Math.max(0, Number(b.price) || 0), cleaning: 0, discount: 0, taxes: 0, channelFee: fee };
+  if (charges.length === 0) return { accommodation: Math.max(0, Number(b.price) || 0), cleaning: 0, discount: 0, taxes: 0, channelFee: fee, ...extras };
   let cleaning = 0, taxes = 0, discount = 0, total = 0;
   for (const c of charges) {
     const t = lineTotal(c);
@@ -165,7 +171,37 @@ export function breakdownOf(b: B24Booking): PriceBreakdown {
     else if (/limpieza|cleaning/i.test(d)) cleaning += t;
     else if (/impuesto|tax|iva/i.test(d)) taxes += t;
   }
-  return { accommodation: round2(total - cleaning - taxes + discount), cleaning: round2(cleaning), discount: round2(discount), taxes: round2(taxes), channelFee: fee };
+  return { accommodation: round2(total - cleaning - taxes + discount), cleaning: round2(cleaning), discount: round2(discount), taxes: round2(taxes), channelFee: fee, ...extras };
+}
+
+/*
+ * Extras de la estadía: un cargo de la factura de Beds24 con la descripción
+ * "Extra · Check-out tardío · hasta 17:00 · fecha 14/12/2026". No cambian las fechas de la reserva.
+ */
+export const isExtraCharge = (i: Pick<B24InvoiceItem, 'type' | 'description'>): boolean => i.type === 'charge' && /^extra · /i.test(i.description ?? '');
+
+export function extraDescription(e: NewExtra): string {
+  const prep = EXTRA_KIND[e.kind].prep;
+  const label = e.label.trim().replace(/\s*·\s*/g, ' - ');
+  return ['Extra', label, e.time && prep ? `${prep} ${e.time}` : '', `fecha ${e.date.slice(8, 10)}/${e.date.slice(5, 7)}/${e.date.slice(0, 4)}`].filter(Boolean).join(' · ');
+}
+
+export function extrasFrom(b: B24Booking): ReservationExtra[] {
+  return (b.invoiceItems ?? []).filter(isExtraCharge).map((i) => {
+    let date: ISODate | undefined;
+    let time: string | undefined;
+    const rest: string[] = [];
+    for (const part of (i.description ?? '').split(' · ').slice(1)) {
+      const f = /^fecha (\d{2})\/(\d{2})\/(\d{4})$/.exec(part);
+      const t = /^(?:hasta|desde) (\d{2}:\d{2})$/.exec(part);
+      if (f) date = `${f[3]}-${f[2]}-${f[1]}`;
+      else if (t) time = t[1];
+      else rest.push(part);
+    }
+    const label = rest.join(' · ').trim() || 'Extra';
+    const kind: ExtraKind = label === EXTRA_KIND.late_checkout.label ? 'late_checkout' : label === EXTRA_KIND.early_checkin.label ? 'early_checkin' : 'other';
+    return { id: ids.extra(i.id), kind, label, ...(time ? { time } : {}), date: date ?? (i.createTime ?? b.departure).slice(0, 10), amount: round2(lineTotal(i)) };
+  });
 }
 
 /** Cargos que el panel escribe en la factura de una reserva. */
@@ -262,7 +298,11 @@ export function reservationFrom(b: B24Booking, propertyId: ID, currency: Currenc
   for (const p of (b.invoiceItems ?? []).filter((i) => i.type === 'payment' && i.createTime)) {
     history.push({ id: `h_${b.id}_p${p.id}`, at: p.createTime!, action: 'Pago registrado', detail: `${currency} ${lineTotal(p)}` });
   }
+  for (const x of (b.invoiceItems ?? []).filter((i) => isExtraCharge(i) && i.createTime)) {
+    history.push({ id: `h_${b.id}_x${x.id}`, at: x.createTime!, action: 'Extra agregado', detail: `${(x.description ?? '').replace(/^extra · /i, '')} · ${currency} ${lineTotal(x)}` });
+  }
   history.sort((a, c) => a.at.localeCompare(c.at));
+  const extras = extrasFrom(b);
   const notes: Note[] = (b.infoItems ?? []).filter((i) => (i.code ?? '').toUpperCase() === NOTE_CODE).map((i) => {
     const m = /^\[(.+?)\]\s*([\s\S]*)$/.exec(i.text ?? '');
     return { id: ids.note(i.id), at: i.createTime ?? b.modifiedTime ?? '', author: m ? m[1] : 'Beds24', text: m ? m[2] : i.text ?? '' };
@@ -281,6 +321,7 @@ export function reservationFrom(b: B24Booking, propertyId: ID, currency: Currenc
     status: statusOf(b.status, b.departure, today),
     currency,
     breakdown: breakdownOf(b),
+    ...(extras.length ? { extras } : {}),
     observations: (b.notes ?? '').trim(),
     notes,
     history,

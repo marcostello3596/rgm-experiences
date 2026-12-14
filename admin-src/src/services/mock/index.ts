@@ -4,6 +4,7 @@ import { eachDay, fmtDate, isValidDate, today, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
 import { DomainError, isActive, paidOf, totalOf } from '@/domain/reservations';
 import { validateBlock, validateStay } from '@/domain/validation';
+import { extraSummary, validateExtra } from '@/domain/extras';
 import { money } from '@/lib/format';
 import { delay, loadDb, resetDb, saveDb } from './db';
 import { syncCleaningTasks } from '@/domain/tasks';
@@ -108,6 +109,27 @@ export const mockServices: Services = {
       commit((ds) => {
         const r = need(ds.reservations.find((x) => x.id === id), 'la reserva');
         r.notes = r.notes.filter((n) => n.id !== noteId);
+      }),
+    addExtra: (id: ID, extra) =>
+      commit((ds) => {
+        const r = need(ds.reservations.find((x) => x.id === id), 'la reserva');
+        if (r.status === 'cancelled') throw new DomainError('La reserva está cancelada.');
+        validateExtra(extra);
+        const x = { ...extra, label: extra.label.trim(), id: uid('xtra') };
+        r.extras = [...(r.extras ?? []), x];
+        r.breakdown = { ...r.breakdown, extras: Math.round(((r.breakdown.extras ?? 0) + x.amount) * 100) / 100 };
+        r.history.push(hist('Extra agregado', `${extraSummary(x)} · ${money(x.amount, r.currency)}`));
+        return r;
+      }),
+    removeExtra: (id: ID, extraId: ID) =>
+      commit((ds) => {
+        const r = need(ds.reservations.find((x) => x.id === id), 'la reserva');
+        const x = need(r.extras?.find((e) => e.id === extraId), 'el extra');
+        r.extras = (r.extras ?? []).filter((e) => e.id !== extraId);
+        const rest = Math.round(((r.breakdown.extras ?? 0) - x.amount) * 100) / 100;
+        r.breakdown = { ...r.breakdown, extras: rest > 0 ? rest : undefined };
+        r.history.push(hist('Extra quitado', `${extraSummary(x)} · ${money(x.amount, r.currency)}`));
+        return r;
       }),
   },
 

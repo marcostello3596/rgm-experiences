@@ -21,7 +21,7 @@ export const countsAsRevenue = (r: Reservation, basis: RevenueBasis = 'booked'):
 export const nights = (r: Pick<Reservation, 'checkIn' | 'checkOut'>): number => nightsBetween(r.checkIn, r.checkOut);
 
 /** Total que paga el huésped. La comisión del canal NO se suma: se descuenta del neto del anfitrión. */
-export const totalOf = (b: PriceBreakdown): number => Math.max(0, round2(b.accommodation + b.cleaning - b.discount + b.taxes));
+export const totalOf = (b: PriceBreakdown): number => Math.max(0, round2(b.accommodation + b.cleaning - b.discount + b.taxes + (b.extras ?? 0)));
 export const netOf = (b: PriceBreakdown): number => round2(totalOf(b) - b.channelFee);
 /** Ingreso por alojamiento (sin limpieza ni impuestos), base de ADR y RevPAR. */
 export const roomRevenueOf = (b: PriceBreakdown): number => Math.max(0, round2(b.accommodation - b.discount));

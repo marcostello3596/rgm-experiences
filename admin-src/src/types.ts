@@ -112,8 +112,27 @@ export interface PriceBreakdown {
   cleaning: number;
   discount: number;
   taxes: number;
+  /** Suma de los extras de la estadía (check-out tardío, check-in temprano…). Suman al total, no a la tarifa (ADR). */
+  extras?: number;
   /** Comisión del canal. En la demo es un valor ficticio. */
   channelFee: number;
+}
+
+export type ExtraKind = 'late_checkout' | 'early_checkin' | 'other';
+
+/**
+ * Cargo extra de una reserva que no cambia sus fechas: por ejemplo, un huésped que se queda hasta la tarde.
+ * La noche siguiente sigue a la venta en todos los canales.
+ */
+export interface ReservationExtra {
+  id: ID;
+  kind: ExtraKind;
+  /** "Check-out tardío", "Check-in temprano" o el concepto que se escriba. */
+  label: string;
+  /** Hora (HH:MM): hasta cuándo se queda o desde cuándo entra. */
+  time?: string;
+  date: ISODate;
+  amount: number;
 }
 
 export interface Note {
@@ -145,6 +164,8 @@ export interface Reservation {
   status: ReservationStatus;
   currency: Currency;
   breakdown: PriceBreakdown;
+  /** Extras cargados a la reserva (ver ReservationExtra). Su suma está en breakdown.extras. */
+  extras?: ReservationExtra[];
   observations: string;
   notes: Note[];
   history: HistoryEntry[];

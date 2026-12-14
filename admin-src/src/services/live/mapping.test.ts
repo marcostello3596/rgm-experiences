@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { B24Booking, B24RoomCalendar } from './raw';
-import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, guestIdFor, heldClosedNights, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
+import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, extraDescription, extrasFrom, guestIdFor, heldClosedNights, isExtraCharge, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
 import { totalOf } from '@/domain/reservations';
 
 const booking = (o: Partial<B24Booking> = {}): B24Booking => ({ id: 1001, propertyId: 368016, roomId: 757554, status: 'confirmed', arrival: '2026-12-01', departure: '2026-12-04', numAdult: 2, numChild: 0, firstName: 'Ana', lastName: 'Pérez', email: 'Ana@Ejemplo.com', channel: 'direct', bookingTime: '2026-11-10T12:00:00Z', ...o });
@@ -164,3 +164,48 @@ describe('noches cerradas a mano', () => {
     expect(heldClosedNights(stay('2026-12-10', '2026-12-13'), [{ from: '2026-12-11', to: '2026-12-12', numAvail: 0, override: 'blackout' }], [], TODAY)).toBeNull();
   });
 });
+
+describe('extras de la estadía', () => {
+  const late = { kind: 'late_checkout' as const, label: 'Check-out tardío', time: '17:00', date: '2026-12-14', amount: 30 };
+  it('se escriben como un cargo "Extra · …" y se leen igual', () => {
+    expect(extraDescription(late)).toBe('Extra · Check-out tardío · hasta 17:00 · fecha 14/12/2026');
+    expect(extraDescription({ kind: 'early_checkin', label: 'Check-in temprano', time: '09:30', date: '2026-12-11', amount: 20 })).toBe('Extra · Check-in temprano · desde 09:30 · fecha 11/12/2026');
+    expect(extraDescription({ kind: 'other', label: 'Cuna · bebé', date: '2026-12-14', amount: 10 })).toBe('Extra · Cuna - bebé · fecha 14/12/2026');
+    const b = booking({ invoiceItems: [
+      { id: 1, type: 'charge', description: 'Alojamiento', qty: 1, amount: 300 },
+      { id: 9, type: 'charge', description: extraDescription(late), qty: 1, amount: 30 },
+      { id: 10, type: 'charge', description: 'Extra · Cuna - bebé · fecha 14/12/2026', qty: 1, amount: 10 },
+    ] });
+    expect(extrasFrom(b)).toEqual([
+      { id: 'xtra_b24_9', kind: 'late_checkout', label: 'Check-out tardío', time: '17:00', date: '2026-12-14', amount: 30 },
+      { id: 'xtra_b24_10', kind: 'other', label: 'Cuna - bebé', date: '2026-12-14', amount: 10 },
+    ]);
+  });
+  it('no cuentan como alojamiento: suman aparte al total', () => {
+    const b = booking({ invoiceItems: [
+      { id: 1, type: 'charge', description: 'Alojamiento', qty: 1, amount: 300 },
+      { id: 2, type: 'charge', description: 'Limpieza', qty: 1, amount: 25 },
+      { id: 9, type: 'charge', description: extraDescription(late), qty: 1, amount: 30 },
+    ] });
+    const br = breakdownOf(b);
+    expect(br).toMatchObject({ accommodation: 300, cleaning: 25, extras: 30 });
+    expect(totalOf(br)).toBe(355);
+    // Sin extras, el desglose queda como siempre (sin la clave extras).
+    expect(breakdownOf(booking({ invoiceItems: [{ id: 1, type: 'charge', description: 'Alojamiento', qty: 1, amount: 300 }] }))).not.toHaveProperty('extras');
+  });
+  it('en una reserva de canal sin cargos, el alojamiento sigue siendo el precio', () => {
+    const b = booking({ channel: 'airbnb', price: 240, invoiceItems: [{ id: 9, type: 'charge', description: extraDescription(late), qty: 1, amount: 30 }] });
+    expect(breakdownOf(b)).toMatchObject({ accommodation: 240, extras: 30 });
+  });
+  it('sólo los cargos (no los pagos) con la marca son extras', () => {
+    expect(isExtraCharge({ type: 'charge', description: 'Extra · Check-out tardío · fecha 14/12/2026' })).toBe(true);
+    expect(isExtraCharge({ type: 'payment', description: 'Extra · algo' })).toBe(false);
+    expect(isExtraCharge({ type: 'charge', description: 'Alojamiento extra' })).toBe(false);
+  });
+  it('la reserva trae sus extras', () => {
+    const r = reservationFrom(booking({ invoiceItems: [{ id: 9, type: 'charge', description: extraDescription(late), qty: 1, amount: 30 }] }), 'prop_b24_757554', 'USD', '2026-11-13');
+    expect(r.extras).toHaveLength(1);
+    expect(reservationFrom(booking({}), 'prop_b24_757554', 'USD', '2026-11-13')).not.toHaveProperty('extras');
+  });
+});
+
