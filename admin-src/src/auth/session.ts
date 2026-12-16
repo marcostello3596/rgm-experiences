@@ -72,12 +72,12 @@ export const passwordAuthProvider: AuthProvider = {
 
 export const authProvider: AuthProvider = import.meta.env.VITE_DATA_SOURCE === 'beds24' ? passwordAuthProvider : demoAuthProvider;
 
-export type Section = 'dashboard' | 'calendario' | 'reservas' | 'departamentos' | 'huespedes' | 'tarifas' | 'experiencias' | 'finanzas' | 'tareas' | 'mensajes' | 'estadisticas' | 'canales' | 'socios' | 'configuracion';
+export type Section = 'dashboard' | 'calendario' | 'reservas' | 'departamentos' | 'huespedes' | 'tarifas' | 'experiencias' | 'convenios' | 'finanzas' | 'tareas' | 'mensajes' | 'estadisticas' | 'canales' | 'socios' | 'configuracion';
 
 /** Qué secciones ve cada rol. Los socios, además, sólo leen y sólo sus departamentos (lo exige el servidor). */
 const ACCESS: Record<UserRole, Section[] | 'all'> = {
   admin: 'all',
-  operator: ['dashboard', 'calendario', 'reservas', 'departamentos', 'huespedes', 'experiencias', 'tareas', 'mensajes'],
+  operator: ['dashboard', 'calendario', 'reservas', 'departamentos', 'huespedes', 'experiencias', 'convenios', 'tareas', 'mensajes'],
   cleaning: ['tareas'],
   partner: ['dashboard', 'calendario', 'reservas', 'departamentos', 'finanzas', 'estadisticas'],
 };

@@ -1,4 +1,4 @@
-import type { CalendarBlock, Channel, Dataset, Expense, Experience, ExperienceSale, ExternalIds, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
+import type { Benefit, CalendarBlock, Channel, Dataset, Expense, Experience, ExperienceSale, ExternalIds, Guest, ID, Message, MessageTemplate, Note, Payment, Property, Reservation, Settings, SyncStatus, Task } from '@/types';
 import type { NewReservation, RateChange, ReservationPatch, Services } from '../contracts';
 import { addDays, eachDay, isValidDate, today as todayIn, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
@@ -13,12 +13,13 @@ import { createBooking } from './held';
 import type { B24Booking, B24Message, B24Property, B24RoomCalendar } from './raw';
 import {
   b24Number, b24StatusOf, blackoutsFrom, blockFrom, bookingCurrency, bookingGuestFields, chargesFor, conversationsFrom, currencyInfoItems, extraDescription, guestFromBooking, guestIdFor, ids, isCalendarBlock, isExtraCharge,
-  NOTE_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
+  NOTE_CODE, PASS_CODE, paymentDescription, paymentsFrom, propertiesFrom, ratesFrom, reservationFrom, toRanges, type PropertyProfile,
 } from './mapping';
 import { findCatalog } from './catalog';
 import { local, logSync, saveLocal, setLocalVolatile } from './local';
 import { loadStore, persist, resetStore, setStoreReadOnly, store } from './store';
 import { validateExperience, validateSale } from '@/domain/experiences';
+import { newPassCode, validateBenefit } from '@/domain/benefits';
 
 /**
  * IMPLEMENTACIÓN CON BEDS24.
@@ -210,11 +211,13 @@ function assemble(): Dataset {
     settings: L.settings,
     experiences: store.data.experiences,
     experienceSales: store.data.experienceSales,
+    benefits: store.data.benefits,
   };
   if (access.partner) {
     ds.tasks = [];
     ds.experiences = [];
     ds.experienceSales = [];
+    ds.benefits = [];
     return ds;
   }
   syncCleaningTasks(ds, t);
@@ -435,6 +438,19 @@ export const liveServices: Services = {
       await beds24.write('/bookings', [{ id: b24Number(id), invoiceItems: [{ id: b24Number(extraId) }] }]);
       await after(['bookings'], null);
       return clone(need(current!.reservations.find((x) => x.id === id), 'la reserva'));
+    },
+    // Pase RGM: un código al azar guardado en la reserva de Beds24 (info item PASE), de cualquier canal. La web lo
+    // valida en vivo (/api/public/beneficios). Si ya tiene uno se devuelve el mismo: el link que tiene el huésped sigue andando.
+    createPass: async (id: ID) => {
+      const d = await ds();
+      const r = need(d.reservations.find((x) => x.id === id), 'la reserva');
+      if (r.passCode) return clone(r);
+      if (r.status === 'cancelled') throw new DomainError('La reserva está cancelada.');
+      await beds24.write('/bookings', [{ id: b24Number(id), infoItems: [{ code: PASS_CODE, text: newPassCode() }] }]);
+      await after(['bookings'], null);
+      const out = need(current!.reservations.find((x) => x.id === id), 'la reserva');
+      if (!out.passCode) throw new DomainError('Beds24 no guardó el pase. Probá de nuevo en un momento.');
+      return clone(out);
     },
   },
 
@@ -740,6 +756,27 @@ export const liveServices: Services = {
       await ds();
       store.data.experienceSales = store.data.experienceSales.filter((s) => s.id !== id);
       await persist('experienceSales');
+      current = assemble();
+    },
+  },
+
+  benefits: {
+    list: async () => clone((await ds()).benefits),
+    save: async (b) => {
+      validateBenefit(b);
+      await ds();
+      const benefit: Benefit = { ...b, name: b.name.trim(), benefit: b.benefit.trim(), id: b.id ?? uid('ben'), updatedAt: new Date().toISOString() };
+      const list = store.data.benefits;
+      const i = list.findIndex((x) => x.id === benefit.id);
+      if (i >= 0) list[i] = benefit; else list.push(benefit);
+      await persist('benefits');
+      current = assemble();
+      return clone(benefit);
+    },
+    remove: async (id: ID) => {
+      await ds();
+      store.data.benefits = store.data.benefits.filter((b) => b.id !== id);
+      await persist('benefits');
       current = assemble();
     },
   },

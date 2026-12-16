@@ -1,4 +1,4 @@
-import type { CalendarBlock, Dataset, Expense, Experience, ExperienceSale, Guest, HistoryEntry, ID, MessageTemplate, Note, Payment, Property, Reservation, Season, Task } from '@/types';
+import type { Benefit, CalendarBlock, Dataset, Expense, Experience, ExperienceSale, Guest, HistoryEntry, ID, MessageTemplate, Note, Payment, Property, Reservation, Season, Task } from '@/types';
 import type { NewReservation, RateChange, ReservationPatch, Services } from '../contracts';
 import { eachDay, fmtDate, isValidDate, today, weekday } from '@/lib/dates';
 import { uid } from '@/lib/cn';
@@ -9,6 +9,7 @@ import { money } from '@/lib/format';
 import { delay, loadDb, resetDb, saveDb } from './db';
 import { syncCleaningTasks } from '@/domain/tasks';
 import { validateExperience, validateSale } from '@/domain/experiences';
+import { newPassCode, validateBenefit } from '@/domain/benefits';
 
 /**
  * IMPLEMENTACIÓN SIMULADA de los servicios. Todo vive en el navegador (localStorage).
@@ -129,6 +130,15 @@ export const mockServices: Services = {
         const rest = Math.round(((r.breakdown.extras ?? 0) - x.amount) * 100) / 100;
         r.breakdown = { ...r.breakdown, extras: rest > 0 ? rest : undefined };
         r.history.push(hist('Extra quitado', `${extraSummary(x)} · ${money(x.amount, r.currency)}`));
+        return r;
+      }),
+    createPass: (id: ID) =>
+      commit((ds) => {
+        const r = need(ds.reservations.find((x) => x.id === id), 'la reserva');
+        if (r.passCode) return r;
+        if (r.status === 'cancelled') throw new DomainError('La reserva está cancelada.');
+        r.passCode = newPassCode();
+        r.history.push(hist('Pase RGM creado'));
         return r;
       }),
   },
@@ -321,6 +331,19 @@ export const mockServices: Services = {
         return sale;
       }),
     removeSale: (id: ID) => commit((ds) => { ds.experienceSales = ds.experienceSales.filter((s) => s.id !== id); }),
+  },
+
+  benefits: {
+    list: () => read((ds) => ds.benefits),
+    save: (b) =>
+      commit((ds) => {
+        validateBenefit(b);
+        const benefit: Benefit = { ...b, name: b.name.trim(), benefit: b.benefit.trim(), id: b.id ?? uid('ben'), updatedAt: now() };
+        const i = ds.benefits.findIndex((x) => x.id === benefit.id);
+        if (i >= 0) ds.benefits[i] = benefit; else ds.benefits.push(benefit);
+        return benefit;
+      }),
+    remove: (id: ID) => commit((ds) => { ds.benefits = ds.benefits.filter((b) => b.id !== id); }),
   },
 
   tasks: {

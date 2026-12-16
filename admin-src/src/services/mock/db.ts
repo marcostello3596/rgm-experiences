@@ -20,6 +20,8 @@ export function loadDb(): Dataset {
         cache.experienceSales = demoExperienceSales(cache, today());
         saveDb();
       }
+      // Demos guardadas antes de que existieran los convenios.
+      if (!cache.benefits) cache.benefits = [];
       return cache;
     }
   } catch {

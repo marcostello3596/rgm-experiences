@@ -256,8 +256,8 @@
         var p = pair.split(':'); el.setAttribute(p[0].trim(), t(p[1].trim()));
       });
     });
-    document.title = PAGE === 'exp' && CUR_EXP ? t('x.metaTitle', { name: L(CUR_EXP.name) }) : PAGE === 'apt' && CUR_APT ? t(CUR_APT.kind === 'house' ? 'apt.metaTitleHouse' : 'apt.metaTitle', { name: CUR_APT.name, zone: CUR_APT.zone }) : t(PAGE === 'props' ? 'props.metaTitle' : PAGE === 'exps' ? 'xs.metaTitle' : 'meta.title');
-    var md = $('meta[name="description"]'); if (md) md.setAttribute('content', t('meta.desc'));
+    document.title = PAGE === 'exp' && CUR_EXP ? t('x.metaTitle', { name: L(CUR_EXP.name) }) : PAGE === 'apt' && CUR_APT ? t(CUR_APT.kind === 'house' ? 'apt.metaTitleHouse' : 'apt.metaTitle', { name: CUR_APT.name, zone: CUR_APT.zone }) : t(PAGE === 'props' ? 'props.metaTitle' : PAGE === 'exps' ? 'xs.metaTitle' : PAGE === 'benefits' ? 'bn.metaTitle' : PAGE === 'pass' ? 'pass.metaTitle' : 'meta.title');
+    var md = $('meta[name="description"]'); if (md) md.setAttribute('content', t(PAGE === 'benefits' ? 'bn.metaDesc' : 'meta.desc'));
     $$('.lang__btn').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-lang') === lang ? 'true' : 'false'); });
     $$('[data-wa="hello"]').forEach(function (a) { a.href = waLink(t('wa.hello')); });
     // config
@@ -493,6 +493,8 @@
     if (typeof aptPage !== 'undefined' && aptPage) aptPage.render();
     if (typeof expPage !== 'undefined' && expPage) expPage.render();
     if (typeof expsPage !== 'undefined' && expsPage) expsPage.render();
+    if (typeof benefitsPage !== 'undefined' && benefitsPage) benefitsPage.render();
+    if (typeof passPage !== 'undefined' && passPage) passPage.render();
     if (typeof fixLinks === 'function') fixLinks();
     if (aptSlider) aptSlider.refresh();
     if (expSlider) expSlider.refresh();
@@ -1530,6 +1532,179 @@
     return { render: render };
   })();
 
+  /* ================= Beneficios para huéspedes (/beneficios/) =================
+   * Los convenios se cargan en el PMS (Convenios) y llegan de /api/public/beneficios. Mientras no haya ninguno
+   * activo, la página muestra "Próximamente". */
+  var benefitsPage = (function () {
+    if (PAGE !== 'benefits') return null;
+    var grid = $('[data-bn-grid]'), meta = $('[data-bn-meta]'), soon = $('[data-bn-soon]'), filters = $('[data-bn-filters]');
+    var CATS = ['gastro', 'wine', 'cafe', 'bar', 'tours', 'transport', 'wellness', 'shopping', 'other'];
+    var list = null, failed = false, cat = 'all', first = true;
+    function safeUrl(u) { return /^https:\/\/[^\s"'<>]+$/i.test(u || '') ? u : ''; }
+    function initial(b) { return '<span class="bn-card__logo bn-card__logo--txt" aria-hidden="true">' + esc((b.name || '·').charAt(0).toUpperCase()) + '</span>'; }
+    function card(b) {
+      var logo = safeUrl(b.logo), maps = safeUrl(b.mapsUrl), link = safeUrl(b.link), cond = L(b.conditions);
+      return '<article class="bn-card">' +
+        '<div class="bn-card__top">' +
+          (logo ? '<img class="bn-card__logo" src="' + esc(logo) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-initial="' + esc((b.name || '·').charAt(0).toUpperCase()) + '">' : initial(b)) +
+          '<p class="eyebrow bn-card__cat">' + esc(t('bn.cat.' + (CATS.indexOf(b.category) > -1 ? b.category : 'other'))) + '</p>' +
+        '</div>' +
+        '<h2 class="bn-card__name">' + esc(b.name) + '</h2>' +
+        '<p class="bn-card__benefit">' + esc(L(b.benefit)) + '</p>' +
+        (cond ? '<p class="bn-card__cond muted">' + esc(cond) + '</p>' : '') +
+        (b.address ? '<p class="bn-card__addr">' + esc(b.address) + '</p>' : '') +
+        (maps || link ? '<p class="bn-card__links">' +
+          (maps ? '<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">' + esc(t('bn.map')) + ARR + '</a>' : '') +
+          (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + esc(t('bn.web')) + ARR + '</a>' : '') + '</p>' : '') +
+      '</article>';
+    }
+    function render() {
+      $$('[data-wa="biz"]').forEach(function (a) { a.href = waLink(t('bn.waBiz')); });
+      if (list === null) { meta.hidden = true; soon.hidden = true; return; } // cargando
+      var items = list;
+      soon.hidden = failed || items.length > 0;
+      meta.hidden = !items.length;
+      if (!items.length) {
+        grid.innerHTML = failed ? '<p class="bn-error muted">' + esc(t('bn.error')) + '</p>' : '';
+        return;
+      }
+      var present = CATS.filter(function (c) { return items.some(function (b) { return b.category === c; }); });
+      if (cat !== 'all' && present.indexOf(cat) < 0) cat = 'all';
+      var shown = items.filter(function (b) { return cat === 'all' || b.category === cat; });
+      filters.innerHTML = present.length > 1 ? ['all'].concat(present).map(function (c) {
+        return '<button type="button" class="chip" data-bn-cat="' + c + '" aria-pressed="' + (c === cat ? 'true' : 'false') + '">' + esc(c === 'all' ? t('bn.all') : t('bn.cat.' + c)) + '</button>';
+      }).join('') : '';
+      $('[data-bn-count]').textContent = shown.length === 1 ? t('bn.count1') : t('bn.countN', { n: shown.length });
+      grid.innerHTML = shown.map(card).join('');
+      // Logo que no carga: queda la inicial del comercio
+      $$('img.bn-card__logo', grid).forEach(function (img) {
+        img.addEventListener('error', function () {
+          var s = document.createElement('span');
+          s.className = 'bn-card__logo bn-card__logo--txt'; s.setAttribute('aria-hidden', 'true'); s.textContent = img.getAttribute('data-initial') || '·';
+          img.replaceWith(s);
+        }, { once: true });
+      });
+      rollify(); cursorTargets();
+      if (gsap && !reduced && !first) gsap.from($$('.bn-card', grid), { y: 30, opacity: 0, duration: .7, stagger: .06, ease: 'power3.out' });
+      first = false;
+      if (ST) ST.refresh();
+    }
+    filters.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-bn-cat]'); if (!b) return;
+      cat = b.getAttribute('data-bn-cat'); render();
+    });
+    fetch('/api/public/beneficios', { headers: { accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (d) { list = (d && Array.isArray(d.partners)) ? d.partners : []; render(); })
+      .catch(function () { failed = true; list = []; render(); });
+    render();
+    return { render: render };
+  })();
+
+  /* ================= Pase RGM (/pase/) =================
+   * /pase/?r=<número de reserva>&c=<código>: el comercio escanea el QR del huésped y ve, en vivo, si el pase está
+   * vigente (lo decide el servidor con la reserva de Beds24). Sin parámetros: formulario para escribir el código.
+   * El reloj con segundos muestra que no es una captura de pantalla. */
+  var passPage = (function () {
+    if (PAGE !== 'pass') return null;
+    var card = $('[data-pass-card]'), form = $('[data-pass-form]'), loading = $('[data-pass-loading]');
+    var input = $('#pass-code'), err = $('[data-pass-err]'), other = $('[data-pass-other]'), qrBox = $('[data-pass-qr]');
+    var cur = null, data = null, problem = null, seq = 0;
+    function parse(v) {
+      v = String(v || '').trim();
+      if (/^https?:\/\//i.test(v)) {
+        try { var u = new URL(v); v = (u.searchParams.get('r') || '') + '-' + (u.searchParams.get('c') || ''); } catch (e) { return null; }
+      }
+      v = v.toUpperCase().replace(/[\s‐-―]+/g, '-').replace(/-+/g, '-');
+      var m = /^(\d{4,12})-([A-Z0-9]{6,12})$/.exec(v) || /^(\d{4,12})([A-Z0-9]{8})$/.exec(v);
+      return m ? { r: m[1], c: m[2] } : null;
+    }
+    function link() { return (/^https?:$/.test(location.protocol) ? location.origin : 'https://www.rgmexperiences.com') + '/pase/?r=' + cur.r + '&c=' + cur.c; }
+    function drawQr() {
+      var key = cur.r + cur.c + lang;
+      if (qrBox.getAttribute('data-for') === key) return;
+      if (typeof window.qrcode !== 'function') { qrBox.hidden = true; return; } // sin la librería queda el código para escribir
+      try {
+        var q = window.qrcode(0, 'M'); q.addData(link()); q.make();
+        qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true, title: t('pass.eyebrow') + ' · ' + cur.r + '-' + cur.c });
+        qrBox.setAttribute('data-for', key);
+      } catch (e) { qrBox.hidden = true; }
+    }
+    function tick() {
+      var el = $('[data-pass-clock]'); if (!el) return;
+      var d = new Date();
+      el.textContent = pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+    function render() {
+      loading.hidden = !(cur && !data && !problem);
+      if (!cur) { card.hidden = true; form.hidden = false; other.hidden = true; return; }
+      if (!data && !problem) { card.hidden = true; form.hidden = true; other.hidden = true; return; }
+      var st = problem || data.state;
+      if (['active', 'upcoming', 'expired', 'pending', 'cancelled', 'invalid', 'error', 'rate'].indexOf(st) < 0) st = 'error';
+      var full = !problem && data && !!data.from; // datos de la reserva (vigente, por empezar, vencido, sin confirmar)
+      var tone = st === 'active' ? 'ok' : st === 'upcoming' || st === 'pending' ? 'warn' : st === 'expired' ? 'off' : 'bad';
+      card.hidden = false;
+      card.className = 'pass__card is-' + tone;
+      $('[data-pass-state]').textContent = t('pass.st.' + st);
+      $('[data-pass-msg]').textContent = t('pass.msg.' + st, { from: full ? dmy(data.from) : '', to: full ? dmy(data.to) : '' });
+      $('[data-pass-dl]').hidden = !full;
+      if (full) {
+        $('[data-pass-name]').textContent = data.name || '';
+        $('[data-pass-apt]').textContent = data.apartment || '—';
+        $('[data-pass-dates]').textContent = t('pass.dates', { from: dmy(data.from), to: dmy(data.to) });
+        $('[data-pass-guests]').textContent = data.guests || '—';
+      }
+      var qr = full && (st === 'active' || st === 'upcoming');
+      qrBox.hidden = !qr;
+      if (qr) drawQr();
+      $('[data-pass-codeline]').hidden = !full;
+      $('[data-pass-code]').textContent = cur.r + '-' + cur.c;
+      $('[data-pass-live]').hidden = !full;
+      $('[data-pass-actions]').hidden = st !== 'error';
+      form.hidden = !(st === 'invalid' || st === 'rate' || st === 'cancelled');
+      if (!form.hidden && cur.r && !input.value) input.value = cur.r + '-' + cur.c;
+      other.hidden = form.hidden ? false : true;
+    }
+    function check(next) {
+      var my = ++seq;
+      cur = next; data = null; problem = null; render();
+      fetch('/api/public/beneficios?r=' + encodeURIComponent(cur.r) + '&c=' + encodeURIComponent(cur.c), { cache: 'no-store', headers: { accept: 'application/json' } })
+        .then(function (res) {
+          if (res.status === 429) { problem = 'rate'; return null; }
+          if (!res.ok) throw new Error(String(res.status));
+          return res.json();
+        })
+        .then(function (d) {
+          if (my !== seq) return;
+          if (d) { if (!d.pass || !d.pass.state) throw new Error('respuesta inválida'); data = d.pass; }
+          render();
+        })
+        .catch(function () { if (my !== seq) return; problem = 'error'; render(); });
+    }
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p = parse(input.value);
+      if (!p) { err.textContent = t('pass.formErr'); input.focus(); return; }
+      err.textContent = ''; input.value = '';
+      try { history.replaceState(null, '', location.pathname + '?r=' + p.r + '&c=' + p.c); } catch (x) { /* file:// */ }
+      check(p);
+    });
+    $('[data-pass-retry]').addEventListener('click', function () { if (cur) check(cur); });
+    other.addEventListener('click', function () {
+      seq++; cur = null; data = null; problem = null; input.value = ''; err.textContent = '';
+      try { history.replaceState(null, '', location.pathname); } catch (x) { /* file:// */ }
+      render(); input.focus();
+    });
+    var sp = null; try { sp = new URLSearchParams(location.search); } catch (e) { /* navegadores viejos */ }
+    if (sp && (sp.get('r') || sp.get('c'))) {
+      var q0 = parse((sp.get('r') || '') + '-' + (sp.get('c') || ''));
+      if (q0) check(q0); else { cur = { r: '', c: '' }; data = { state: 'invalid' }; }
+    }
+    render();
+    tick(); setInterval(tick, 1000);
+    return { render: render };
+  })();
+
   /* ================= Navegación entre páginas con transición ================= */
   // Abriendo los archivos directo (file://) las carpetas no cargan su index.html solas:
   // en ese caso agregamos "index.html" a los links de carpeta (propiedades/, experiencias/…).
@@ -1556,7 +1731,7 @@
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     var href = a.getAttribute('href');
-    if (!/^(\.\/|propiedades|experiencias|index\.html)/.test(href)) return;
+    if (!/^(\.\/|propiedades|experiencias|beneficios|pase|index\.html)/.test(href)) return;
     // ./#seccion estando en la home → scroll interno
     if (PAGE === 'home' && href.indexOf('./#') === 0) return;
     e.preventDefault(); closeDrawer(); goTo(href);

@@ -1,4 +1,4 @@
-import type { ChannelLink, Expense, Experience, ExperienceSale, Guest, ID, MessageTemplate, Settings, SyncLogEntry, Task } from '@/types';
+import type { Benefit, ChannelLink, Expense, Experience, ExperienceSale, Guest, ID, MessageTemplate, Settings, SyncLogEntry, Task } from '@/types';
 import { DEFAULT_SETTINGS } from '@/services/mock/seed';
 import type { PropertyProfile } from './mapping';
 
@@ -8,14 +8,20 @@ import type { PropertyProfile } from './mapping';
  */
 export interface GuestProfile { notes: string; preferences: string[]; document?: string }
 
+/** Plantilla con el link del Pase RGM (beneficios con comercios). */
+export const PASS_TEMPLATE: MessageTemplate = { id: 'tpl_pase', name: 'Pase RGM (beneficios)', text: 'Hola {huesped}! Durante tu estadía tenés beneficios en comercios de Mendoza con convenio con RGM. Este es tu Pase RGM: {pase}\nMostralo en el comercio (te escanean el QR) y listo. Vale del {checkin} al {checkout}.' };
+
 export interface LocalState {
   version: 1;
+  /** Plantillas por defecto que ya se agregaron a este navegador (para no volver a agregarlas si se borran). */
+  seededTemplates?: string[];
   expenses: Expense[];
   tasks: Task[];
   /** Copia local de la base de datos propia (o los datos, si no hay base de datos). */
   experiences?: Experience[];
   experienceSales?: ExperienceSale[];
   channelLinks?: ChannelLink[];
+  benefits?: Benefit[];
   settings: Settings;
   templates: MessageTemplate[];
   propertyProfiles: Record<ID, PropertyProfile>;
@@ -43,7 +49,9 @@ const defaults = (): LocalState => ({
     { id: 'tpl_bienvenida', name: 'Bienvenida', text: 'Hola {huesped}, ¡gracias por tu reserva en {departamento}! Te esperamos el {checkin}. Cualquier consulta, escribinos por acá.' },
     { id: 'tpl_checkin', name: 'Instrucciones de check-in', text: 'Hola {huesped}. El check-in es desde las 14 h en {direccion}. Avisanos tu horario de llegada así coordinamos la entrega de llaves.' },
     { id: 'tpl_checkout', name: 'Recordatorio de check-out', text: 'Hola {huesped}. Te recordamos que el check-out es mañana {checkout} hasta las 10 h. ¡Esperamos que hayas disfrutado la estadía!' },
+    PASS_TEMPLATE,
   ],
+  seededTemplates: [PASS_TEMPLATE.id],
   propertyProfiles: {},
   guestProfiles: {},
   pendingGuests: [],
@@ -70,6 +78,12 @@ export function local(): LocalState {
     if (raw) {
       const parsed = JSON.parse(raw) as LocalState;
       state = { ...defaults(), ...parsed, settings: { ...defaults().settings, ...parsed.settings } };
+      // Plantillas nuevas: se agregan una sola vez (si después se borran, no vuelven).
+      const seeded = new Set(parsed.seededTemplates ?? []);
+      if (!seeded.has(PASS_TEMPLATE.id)) {
+        if (!state.templates.some((t) => t.id === PASS_TEMPLATE.id)) state.templates = [...state.templates, { ...PASS_TEMPLATE }];
+        state.seededTemplates = [...seeded, PASS_TEMPLATE.id];
+      }
       return state;
     }
   } catch {

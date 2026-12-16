@@ -41,6 +41,15 @@ export const isCalendarBlock = (id: ID): boolean => id.startsWith('blk_cal_');
 
 export const NOTE_CODE = 'NOTA';
 export const CURRENCY_CODE = 'MONEDA';
+/** Código del Pase RGM (beneficios con comercios). Lo valida /api/public/beneficios. */
+export const PASS_CODE = 'PASE';
+
+/** Código del Pase RGM de una reserva, si tiene uno válido. */
+export function passCodeOf(b: Pick<B24Booking, 'infoItems'>): string | undefined {
+  const item = (b.infoItems ?? []).find((i) => (i.code ?? '').toUpperCase() === PASS_CODE);
+  const code = (item?.text ?? '').trim().toUpperCase();
+  return /^[A-Z0-9]{6,12}$/.test(code) ? code : undefined;
+}
 
 /* ---------- Canales y estados ---------- */
 
@@ -303,6 +312,7 @@ export function reservationFrom(b: B24Booking, propertyId: ID, currency: Currenc
   }
   history.sort((a, c) => a.at.localeCompare(c.at));
   const extras = extrasFrom(b);
+  const passCode = passCodeOf(b);
   const notes: Note[] = (b.infoItems ?? []).filter((i) => (i.code ?? '').toUpperCase() === NOTE_CODE).map((i) => {
     const m = /^\[(.+?)\]\s*([\s\S]*)$/.exec(i.text ?? '');
     return { id: ids.note(i.id), at: i.createTime ?? b.modifiedTime ?? '', author: m ? m[1] : 'Beds24', text: m ? m[2] : i.text ?? '' };
@@ -322,6 +332,7 @@ export function reservationFrom(b: B24Booking, propertyId: ID, currency: Currenc
     currency,
     breakdown: breakdownOf(b),
     ...(extras.length ? { extras } : {}),
+    ...(passCode ? { passCode } : {}),
     observations: (b.notes ?? '').trim(),
     notes,
     history,

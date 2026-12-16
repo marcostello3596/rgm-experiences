@@ -1,5 +1,5 @@
 import type {
-  CalendarBlock, ChannelId, Channel, Conversation, Dataset, Expense, Experience, ExperienceSale, Guest, ID, ISODate, Message, MessageTemplate, Note, Payment, Property,
+  Benefit, CalendarBlock, ChannelId, Channel, Conversation, Dataset, Expense, Experience, ExperienceSale, Guest, ID, ISODate, Message, MessageTemplate, Note, Payment, Property,
   Rate, Reservation, Season, Settings, SyncStatus, Task,
 } from '@/types';
 import type { NewExtra } from '@/domain/extras';
@@ -31,6 +31,8 @@ export interface ReservationProvider {
   /** Cargo extra que no cambia las fechas (ej.: check-out tardío): la noche siguiente sigue a la venta. */
   addExtra(id: ID, extra: NewExtra): Promise<Reservation>;
   removeExtra(id: ID, extraId: ID): Promise<Reservation>;
+  /** Pase RGM de beneficios: crea el código del pase (si ya tiene uno, lo devuelve igual). */
+  createPass(id: ID): Promise<Reservation>;
 }
 
 export interface PaymentProvider {
@@ -106,6 +108,13 @@ export interface ExperienceProvider {
   removeSale(id: ID): Promise<void>;
 }
 
+/** Comercios con convenio para los huéspedes (página "Beneficios" de la web). */
+export interface BenefitProvider {
+  list(): Promise<Benefit[]>;
+  save(benefit: Omit<Benefit, 'id'> & { id?: ID }): Promise<Benefit>;
+  remove(id: ID): Promise<void>;
+}
+
 export interface TaskProvider {
   list(): Promise<Task[]>;
   save(task: Omit<Task, 'id'> & { id?: ID }): Promise<Task>;
@@ -162,6 +171,7 @@ export interface Services {
   expenses: ExpenseProvider;
   tasks: TaskProvider;
   experiences: ExperienceProvider;
+  benefits: BenefitProvider;
   channels: ChannelProvider;
   settings: SettingsProvider;
   /** Sólo demo: vuelve a generar los datos ficticios. */

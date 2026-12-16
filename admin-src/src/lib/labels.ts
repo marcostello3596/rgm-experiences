@@ -1,4 +1,4 @@
-import type { BlockType, ChannelId, ChannelStatus, ExpenseCategory, ExperienceCategory, ExperienceSaleStatus, ExperienceUnit, PaymentMethod, PaymentStatus, ReservationStatus, TaskPriority, TaskStatus, TaskType, UserRole } from '@/types';
+import type { BenefitCategory, BlockType, ChannelId, ChannelStatus, ExpenseCategory, ExperienceCategory, ExperienceSaleStatus, ExperienceUnit, PaymentMethod, PaymentStatus, ReservationStatus, TaskPriority, TaskStatus, TaskType, UserRole } from '@/types';
 
 /** Textos y colores compartidos por todas las pantallas. */
 
@@ -38,6 +38,10 @@ export const EXP_UNIT: Record<ExperienceUnit, { label: string; per: string; qty:
   person: { label: 'Por persona', per: 'por persona', qty: 'Personas' },
   group: { label: 'Por salida o grupo', per: 'por salida', qty: 'Salidas' },
   day: { label: 'Por día', per: 'por día', qty: 'Días' },
+};
+export const BENEFIT_CAT: Record<BenefitCategory, string> = {
+  gastro: 'Gastronomía', wine: 'Bodegas y vinotecas', cafe: 'Cafés', bar: 'Bares', tours: 'Excursiones y actividades',
+  transport: 'Traslados y autos', wellness: 'Bienestar y spa', shopping: 'Compras', other: 'Otros',
 };
 export const EXPENSE_CAT: Record<ExpenseCategory, { label: string; color: string }> = {
   cleaning: { label: 'Limpieza', color: '#3d1a22' },

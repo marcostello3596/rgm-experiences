@@ -42,6 +42,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
+/** Enlace externo con aspecto de botón (se abre en otra pestaña). */
+export function LinkButton({ href, variant = 'secondary', size = 'md', icon: Icon, className, children }: { href: string; variant?: Variant; size?: Size; icon?: LucideIcon; className?: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" className={cn('inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors', VARIANT[variant], SIZE[size], className)}>
+      {Icon && <Icon className="size-4" strokeWidth={2} />}
+      {children}
+    </a>
+  );
+}
+
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: LucideIcon;
   label: string;

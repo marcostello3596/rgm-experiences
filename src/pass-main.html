@@ -1,0 +1,43 @@
+  <main id="top">
+    <section class="props band band--sand pass" id="pase">
+      <div class="gutter wrap pass__wrap">
+        <header class="pass__head">
+          <p class="eyebrow" data-i18n="pass.eyebrow">Pase RGM</p>
+          <h1 class="props__title pass__title" data-i18n-html="pass.title">Beneficios para <em>huéspedes.</em></h1>
+        </header>
+
+        <p class="pass__loading muted" data-pass-loading hidden data-i18n="pass.loading">Verificando el pase…</p>
+
+        <article class="pass__card" data-pass-card hidden aria-live="polite">
+          <div class="pass__status" data-pass-status>
+            <p class="pass__state" data-pass-state></p>
+            <p class="pass__msg" data-pass-msg></p>
+          </div>
+          <dl class="pass__dl" data-pass-dl>
+            <div><dt data-i18n="pass.guest">Huésped</dt><dd data-pass-name></dd></div>
+            <div><dt data-i18n="pass.apt">Alojamiento</dt><dd data-pass-apt></dd></div>
+            <div><dt data-i18n="pass.stay">Estadía</dt><dd data-pass-dates></dd></div>
+            <div><dt data-i18n="pass.people">Personas</dt><dd data-pass-guests></dd></div>
+          </dl>
+          <div class="pass__qr" data-pass-qr></div>
+          <p class="pass__code" data-pass-codeline><span data-i18n="pass.code">Código</span> <strong data-pass-code></strong></p>
+          <p class="pass__live" data-pass-live><span class="pass__dot" aria-hidden="true"></span><span data-i18n="pass.live">Verificado en vivo</span> · <time data-pass-clock></time></p>
+          <div class="pass__actions" data-pass-actions hidden>
+            <button type="button" class="btn" data-pass-retry data-i18n="pass.retry">Reintentar</button>
+          </div>
+        </article>
+
+        <form class="pass__form" data-pass-form hidden novalidate>
+          <label class="eyebrow" for="pass-code" data-i18n="pass.formL">Código del pase</label>
+          <div class="pass__row">
+            <input id="pass-code" class="book__input pass__input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" data-i18n-attr="placeholder:pass.formPh">
+            <button class="btn" type="submit" data-i18n="pass.formB">Validar</button>
+          </div>
+          <p class="pass__hint muted" data-i18n="pass.formHint"></p>
+          <p class="pass__err" data-pass-err role="alert"></p>
+        </form>
+
+        <p class="pass__note muted" data-i18n="pass.note"></p>
+        <p class="pass__foot"><a class="btn btn--outline" href="beneficios/" data-i18n="pass.all">Ver todos los beneficios</a> <button type="button" class="btn btn--outline" data-pass-other hidden data-i18n="pass.other">Validar otro pase</button></p>
+      </div>
+    </section>

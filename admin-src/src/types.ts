@@ -166,6 +166,8 @@ export interface Reservation {
   breakdown: PriceBreakdown;
   /** Extras cargados a la reserva (ver ReservationExtra). Su suma está en breakdown.extras. */
   extras?: ReservationExtra[];
+  /** Código del Pase RGM (beneficios con comercios). Lo crea el panel; en Beds24 es el info item PASE. */
+  passCode?: string;
   observations: string;
   notes: Note[];
   history: HistoryEntry[];
@@ -184,6 +186,33 @@ export interface Payment {
   currency: Currency;
   method: PaymentMethod;
   note: string;
+}
+
+export type BenefitCategory = 'gastro' | 'wine' | 'cafe' | 'bar' | 'tours' | 'transport' | 'wellness' | 'shopping' | 'other';
+export const BENEFIT_CATEGORIES: BenefitCategory[] = ['gastro', 'wine', 'cafe', 'bar', 'tours', 'transport', 'wellness', 'shopping', 'other'];
+
+/** Convenio con un comercio: un beneficio para los huéspedes de RGM. Se muestra en rgmexperiences.com/beneficios. */
+export interface Benefit {
+  id: ID;
+  name: string;
+  category: BenefitCategory;
+  /** Lo que obtiene el huésped, corto: "15 % de descuento", "Copa de bienvenida". */
+  benefit: string;
+  benefitEn?: string;
+  benefitPt?: string;
+  /** Días, horarios, límites ("De lunes a jueves, hasta 4 personas"). */
+  conditions: string;
+  conditionsEn?: string;
+  conditionsPt?: string;
+  address: string;
+  /** Links públicos (https): Google Maps, web o Instagram, logo. */
+  mapsUrl?: string;
+  link?: string;
+  logo?: string;
+  active: boolean;
+  /** Orden en la página (menor primero). */
+  order?: number;
+  updatedAt?: string;
 }
 
 export type ExpenseCategory = 'cleaning' | 'laundry' | 'maintenance' | 'utilities' | 'supplies' | 'other';
@@ -405,4 +434,5 @@ export interface Dataset {
   settings: Settings;
   experiences: Experience[];
   experienceSales: ExperienceSale[];
+  benefits: Benefit[];
 }

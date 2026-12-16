@@ -1,4 +1,4 @@
-import { BarChart3, Building2, CalendarRange, ClipboardList, Compass, Handshake, LayoutDashboard, MessageSquare, Plug, Settings, SprayCan, Tags, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { BarChart3, Building2, CalendarRange, ClipboardList, Compass, Handshake, LayoutDashboard, MessageSquare, Plug, Settings, SprayCan, Tags, Ticket, Users, Wallet, type LucideIcon } from 'lucide-react';
 import type { Section } from '@/auth/session';
 
 export interface NavItem { section: Section; to: string; label: string; icon: LucideIcon; group: number }
@@ -11,6 +11,7 @@ export const NAV: NavItem[] = [
   { section: 'huespedes', to: '/huespedes', label: 'Huéspedes', icon: Users, group: 1 },
   { section: 'tarifas', to: '/tarifas', label: 'Tarifas y disponibilidad', icon: Tags, group: 1 },
   { section: 'experiencias', to: '/experiencias', label: 'Experiencias', icon: Compass, group: 2 },
+  { section: 'convenios', to: '/convenios', label: 'Convenios', icon: Ticket, group: 2 },
   { section: 'finanzas', to: '/finanzas', label: 'Finanzas', icon: Wallet, group: 2 },
   { section: 'tareas', to: '/tareas', label: 'Limpieza y tareas', icon: SprayCan, group: 2 },
   { section: 'mensajes', to: '/mensajes', label: 'Mensajes', icon: MessageSquare, group: 2 },

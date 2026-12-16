@@ -16,7 +16,7 @@ export const DATA_SOURCE: 'beds24' | 'demo' = import.meta.env.VITE_DATA_SOURCE =
  * navegador con un mensaje claro. Todo lo que no es una lectura (list, get…) queda bloqueado.
  */
 const READS = new Set(['list', 'listBlocks', 'listRates', 'listSeasons', 'listConversations', 'listTemplates', 'listSales', 'syncStatus', 'get']);
-const PROVIDERS = ['reservations', 'payments', 'properties', 'availability', 'pricing', 'guests', 'messaging', 'expenses', 'tasks', 'experiences', 'channels', 'settings'] as const;
+const PROVIDERS = ['reservations', 'payments', 'properties', 'availability', 'pricing', 'guests', 'messaging', 'expenses', 'tasks', 'experiences', 'benefits', 'channels', 'settings'] as const;
 let readOnly = false;
 export const READ_ONLY_MESSAGE = 'Tu cuenta es de solo lectura: no podés modificar datos.';
 
@@ -46,8 +46,8 @@ export async function fetchAll(s: Services = services): Promise<Dataset> {
     s.properties.list(), s.guests.list(), s.reservations.list(), s.payments.list(), s.expenses.list(), s.availability.listBlocks(), s.pricing.listRates(),
     s.pricing.listSeasons(), s.tasks.list(), s.messaging.listConversations(), s.messaging.listTemplates(), s.channels.list(), s.channels.syncStatus(), s.settings.get(),
   ]);
-  const [experiences, experienceSales] = await Promise.all([s.experiences.list(), s.experiences.listSales()]);
-  return { properties, guests, reservations, payments, expenses, blocks, rates, seasons, tasks, conversations, templates, channels, sync, settings, experiences, experienceSales };
+  const [experiences, experienceSales, benefits] = await Promise.all([s.experiences.list(), s.experiences.listSales(), s.benefits.list()]);
+  return { properties, guests, reservations, payments, expenses, blocks, rates, seasons, tasks, conversations, templates, channels, sync, settings, experiences, experienceSales, benefits };
 }
 
 export type { Services } from './contracts';

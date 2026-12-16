@@ -18,6 +18,7 @@ const Guests = lazy(() => import('@/pages/GuestsPage'));
 const GuestDetail = lazy(() => import('@/pages/GuestDetailPage'));
 const Finance = lazy(() => import('@/pages/FinancePage'));
 const Experiences = lazy(() => import('@/pages/ExperiencesPage'));
+const Benefits = lazy(() => import('@/pages/BenefitsPage'));
 const Tasks = lazy(() => import('@/pages/TasksPage'));
 const Messages = lazy(() => import('@/pages/MessagesPage'));
 const Stats = lazy(() => import('@/pages/StatsPage'));
@@ -44,6 +45,7 @@ export function App() {
           <Route path="huespedes" element={<Guests />} />
           <Route path="huespedes/:id" element={<GuestDetail />} />
           <Route path="experiencias" element={<Experiences />} />
+          <Route path="convenios" element={<Benefits />} />
           <Route path="finanzas" element={<Finance />} />
           <Route path="tareas" element={<Tasks />} />
           <Route path="mensajes" element={<Messages />} />

@@ -14,6 +14,7 @@ import { ChannelBadge, PayBadge, PropertyPhoto, StatusBadge } from '@/ui/domain'
 import { ExtraModal, isLocked, LockedNotice, PriceBreakdown, useReservationActions } from '@/features/reservation-parts';
 import { useUI } from '@/features/ui-store';
 import { ExperienceSaleModal } from '@/features/ExperienceSaleModal';
+import { PassCard } from '@/features/PassCard';
 import { balanceOfSale, profitOf } from '@/domain/experiences';
 import { lateCheckoutOf } from '@/domain/extras';
 import type { ExperienceSale } from '@/types';
@@ -122,10 +123,13 @@ export default function ReservationDetailPage() {
               </Link>
             )}
           </div>
-          <Card className="self-start">
-            <CardHeader title="Desglose del importe" hint={`Importes en ${r.currency}`} action={payable && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setExtraOpen(true)}>Extra</Button>} />
-            <PriceBreakdown reservation={r} />
-          </Card>
+          <div className="space-y-4 self-start">
+            <Card>
+              <CardHeader title="Desglose del importe" hint={`Importes en ${r.currency}`} action={payable && <Button size="sm" variant="ghost" icon={Plus} onClick={() => setExtraOpen(true)}>Extra</Button>} />
+              <PriceBreakdown reservation={r} />
+            </Card>
+            {!partner && <PassCard reservation={r} />}
+          </div>
         </div>
       )}
 

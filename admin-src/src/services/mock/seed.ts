@@ -327,6 +327,7 @@ export function buildDataset(today: ISODate): Dataset {
       { id: 'tpl_checkin', name: 'Instrucciones de check-in', text: 'Hola {huesped}. El check-in es desde las 15 h en {direccion}. Avisanos tu horario de llegada así coordinamos la entrega de llaves.' },
       { id: 'tpl_checkout', name: 'Recordatorio de check-out', text: 'Hola {huesped}. Te recordamos que el check-out es mañana {checkout} hasta las 10 h. ¡Esperamos que hayas disfrutado la estadía!' },
       { id: 'tpl_resena', name: 'Pedido de reseña', text: 'Hola {huesped}, gracias por elegirnos. Si te gustó tu estadía en {departamento}, nos ayuda mucho que nos dejes una reseña.' },
+      { id: 'tpl_pase', name: 'Pase RGM (beneficios)', text: 'Hola {huesped}! Durante tu estadía tenés beneficios en comercios de Mendoza con convenio con RGM. Este es tu Pase RGM: {pase}\nMostralo en el comercio (te escanean el QR) y listo. Vale del {checkin} al {checkout}.' },
     ],
     channels: [
       { id: 'airbnb', name: 'Airbnb', description: 'Las reservas y la disponibilidad de Airbnb llegarán a través de Beds24. Todavía no hay ninguna conexión.', status: 'pending_integration' },
@@ -343,6 +344,7 @@ export function buildDataset(today: ISODate): Dataset {
     settings,
     experiences: seedCatalog(),
     experienceSales: [],
+    benefits: [],
   };
   ds.experienceSales = demoExperienceSales(ds, today);
   syncCleaningTasks(ds, today, true);

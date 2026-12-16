@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { B24Booking, B24RoomCalendar } from './raw';
-import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, extraDescription, extrasFrom, guestIdFor, heldClosedNights, isExtraCharge, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
+import { blackoutsFrom, bookingCurrency, breakdownOf, channelOf, chargesFor, currencyInfoItems, extraDescription, extrasFrom, guestIdFor, heldClosedNights, isExtraCharge, passCodeOf, paymentDescription, paymentsFrom, parsePaymentDescription, propertiesFrom, ratesFrom, reservationFrom, statusOf, toRanges } from './mapping';
 import { totalOf } from '@/domain/reservations';
 
 const booking = (o: Partial<B24Booking> = {}): B24Booking => ({ id: 1001, propertyId: 368016, roomId: 757554, status: 'confirmed', arrival: '2026-12-01', departure: '2026-12-04', numAdult: 2, numChild: 0, firstName: 'Ana', lastName: 'Pérez', email: 'Ana@Ejemplo.com', channel: 'direct', bookingTime: '2026-11-10T12:00:00Z', ...o });
@@ -56,6 +56,14 @@ describe('Beds24 → panel', () => {
     const r = reservationFrom(booking({ notes: 'Llega tarde', infoItems: [{ id: 9, code: 'NOTA', text: '[Marcos] Pidió cuna', createTime: '2026-11-12T09:00:00Z' }, { id: 10, code: 'OTRA', text: 'x' }] }), 'prop_b24_757554', 'USD', '2026-11-13');
     expect(r).toMatchObject({ id: 'res_b24_1001', code: '1001', checkIn: '2026-12-01', checkOut: '2026-12-04', observations: 'Llega tarde', status: 'confirmed', channel: 'manual' });
     expect(r.notes).toEqual([{ id: 'note_b24_9', at: '2026-11-12T09:00:00Z', author: 'Marcos', text: 'Pidió cuna' }]);
+  });
+  it('pase RGM: info item PASE (no es una nota)', () => {
+    const b = booking({ infoItems: [{ id: 9, code: 'NOTA', text: '[Marcos] hola' }, { id: 11, code: 'pase', text: ' abcd2345 ' }] });
+    const r = reservationFrom(b, 'prop_b24_757554', 'USD', '2026-11-13');
+    expect(r.passCode).toBe('ABCD2345');
+    expect(r.notes.map((n) => n.text)).toEqual(['hola']);
+    expect(reservationFrom(booking(), 'prop_b24_757554', 'USD', '2026-11-13').passCode).toBeUndefined();
+    expect(passCodeOf(booking({ infoItems: [{ id: 12, code: 'PASE', text: 'no vale!' }] }))).toBeUndefined();
   });
   it('moneda de la reserva: la del departamento salvo que lleve la marca MONEDA', () => {
     const marked = booking({ infoItems: [{ id: 5, code: 'NOTA', text: '[Marcos] hola' }, { id: 6, code: 'moneda', text: ' ars ' }] });

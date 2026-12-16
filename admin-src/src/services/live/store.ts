@@ -1,4 +1,4 @@
-import type { ChannelLink, Expense, Experience, ExperienceSale, ID, Task } from '@/types';
+import type { Benefit, ChannelLink, Expense, Experience, ExperienceSale, ID, Task } from '@/types';
 import { DomainError } from '@/domain/reservations';
 import { seedCatalog } from '@/domain/experiences';
 import { AuthError } from './api';
@@ -8,18 +8,18 @@ import { local, saveLocal } from './local';
  * BASE DE DATOS PROPIA (Supabase, a través de /api/admin/store).
  *
  * Guarda lo que Beds24 no guarda y tiene que verse igual desde cualquier dispositivo: experiencias, ventas de
- * experiencias, gastos, tareas y los canales de cada departamento. Si el servidor no tiene base de datos configurada, todo sigue funcionando
+ * experiencias, gastos, tareas, los canales de cada departamento y los convenios (beneficios para huéspedes). Si el servidor no tiene base de datos configurada, todo sigue funcionando
  * con el navegador (localStorage), como antes.
  *
  * Cada colección se mantiene completa en memoria; al guardar se envía sólo lo que cambió respecto de lo que
  * el servidor ya tiene (altas/cambios y bajas), en orden, una colección a la vez.
  */
 
-export interface StoreDocs { experiences: Experience[]; experienceSales: ExperienceSale[]; expenses: Expense[]; tasks: Task[]; channelLinks: ChannelLink[] }
+export interface StoreDocs { experiences: Experience[]; experienceSales: ExperienceSale[]; expenses: Expense[]; tasks: Task[]; channelLinks: ChannelLink[]; benefits: Benefit[] }
 export type Collection = keyof StoreDocs;
-const NAMES: Collection[] = ['experiences', 'experienceSales', 'expenses', 'tasks', 'channelLinks'];
+const NAMES: Collection[] = ['experiences', 'experienceSales', 'expenses', 'tasks', 'channelLinks', 'benefits'];
 
-const empty = (): StoreDocs => ({ experiences: [], experienceSales: [], expenses: [], tasks: [], channelLinks: [] });
+const empty = (): StoreDocs => ({ experiences: [], experienceSales: [], expenses: [], tasks: [], channelLinks: [], benefits: [] });
 
 export const store = {
   /** 'readonly': sesión de socio (sólo los gastos de sus departamentos; nunca se guarda nada). */
@@ -31,8 +31,8 @@ let readOnly = false;
 /** Socios: sólo lectura, sin copia en el navegador. */
 export function setStoreReadOnly(v: boolean): void { readOnly = v; }
 /** Lo que el servidor tiene, por colección: id → JSON. */
-const known: Record<Collection, Map<ID, string>> = { experiences: new Map(), experienceSales: new Map(), expenses: new Map(), tasks: new Map(), channelLinks: new Map() };
-const queue: Record<Collection, Promise<void>> = { experiences: Promise.resolve(), experienceSales: Promise.resolve(), expenses: Promise.resolve(), tasks: Promise.resolve(), channelLinks: Promise.resolve() };
+const known: Record<Collection, Map<ID, string>> = { experiences: new Map(), experienceSales: new Map(), expenses: new Map(), tasks: new Map(), channelLinks: new Map(), benefits: new Map() };
+const queue: Record<Collection, Promise<void>> = { experiences: Promise.resolve(), experienceSales: Promise.resolve(), expenses: Promise.resolve(), tasks: Promise.resolve(), channelLinks: Promise.resolve(), benefits: Promise.resolve() };
 let loading: Promise<void> | null = null;
 
 class NoStore extends Error {}
@@ -59,6 +59,7 @@ function fromLocal(): StoreDocs {
     expenses: L.expenses,
     tasks: L.tasks,
     channelLinks: L.channelLinks ?? [],
+    benefits: L.benefits ?? [],
   };
 }
 
@@ -69,6 +70,7 @@ function mirrorLocal(): void {
   L.expenses = store.data.expenses;
   L.tasks = store.data.tasks;
   L.channelLinks = store.data.channelLinks;
+  L.benefits = store.data.benefits;
   saveLocal();
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, FileText, FlaskConical, Inbox, MailOpen, Mail, Pencil, Plus, Search, Send, Trash2, TriangleAlert } from 'lucide-react';
-import type { ChannelId, Conversation, MessageTemplate } from '@/types';
+import type { ChannelId, Conversation, MessageTemplate, Reservation } from '@/types';
 import { CHANNEL_IDS } from '@/types';
 import { useStore } from '@/store/useStore';
 import { useLookup, useToday } from '@/store/hooks';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { Avatar, Button, Card, EmptyState, Field, IconButton, Input, Notice, PageHeader, Select, Textarea } from '@/ui/primitives';
 import { confirm, Modal, Popover } from '@/ui/overlays';
 import { ChannelBadge } from '@/ui/domain';
+import { passUrl } from '@/domain/benefits';
 
 export default function MessagesPage() {
   const { conversations, templates, reservations, propertyFilter, settings, run } = useStore();
@@ -53,14 +54,24 @@ export default function MessagesPage() {
     if (real && !(await confirm({ title: 'Enviar mensaje', danger: false, confirmLabel: 'Enviar', message: <>Le va a llegar a <strong>{look.guestName(current.guestId)}</strong> por {CHANNEL[current.channel].label === 'Manual' ? 'email (si la reserva tiene email cargado)' : CHANNEL[current.channel].label}. No se puede deshacer.</> }))) return;
     if (await run(() => services.messaging.send(current.id, draft), { success: real ? 'Mensaje enviado.' : undefined })) setDraft('');
   };
-  const fill = (t: MessageTemplate) => {
+  const fill = (t: MessageTemplate, r: Reservation | undefined = reservation) => {
     const property = look.property(current?.propertyId);
     return t.text
       .replaceAll('{huesped}', look.guest(current?.guestId)?.firstName ?? 'huésped')
       .replaceAll('{departamento}', property?.publicName ?? 'el departamento')
       .replaceAll('{direccion}', property?.address ?? '')
-      .replaceAll('{checkin}', reservation ? fmtDate(reservation.checkIn) : '(fecha de ingreso)')
-      .replaceAll('{checkout}', reservation ? fmtDate(reservation.checkOut) : '(fecha de salida)');
+      .replaceAll('{checkin}', r ? fmtDate(r.checkIn) : '(fecha de ingreso)')
+      .replaceAll('{checkout}', r ? fmtDate(r.checkOut) : '(fecha de salida)')
+      .replaceAll('{pase}', (r && passUrl(r)) ?? '(link del Pase RGM)');
+  };
+  /** Si la plantilla lleva {pase} y la reserva todavía no tiene pase, se crea en el momento. */
+  const applyTemplate = async (t: MessageTemplate) => {
+    let r = reservation;
+    if (t.text.includes('{pase}') && r && !r.passCode && r.status !== 'cancelled') {
+      const id = r.id;
+      r = (await run(() => services.reservations.createPass(id), { success: 'Se creó el Pase RGM de esta reserva.' })) ?? r;
+    }
+    setDraft(fill(t, r));
   };
   const when = (iso: string) => (iso.slice(0, 10) === today ? fmtTime(iso, tz) : fmtShort(iso.slice(0, 10)));
 
@@ -138,7 +149,7 @@ export default function MessagesPage() {
                     {(close) => (
                       <>
                         {templates.length === 0 && <p className="px-2.5 py-3 text-[13px] text-muted">No hay plantillas.</p>}
-                        {templates.map((t) => <button key={t.id} type="button" onClick={() => { setDraft(fill(t)); close(); }} className="block w-full rounded-lg px-2.5 py-2 text-left hover:bg-black/[0.04]"><span className="block text-[13px] font-medium text-ink">{t.name}</span><span className="block truncate text-xs text-muted">{t.text}</span></button>)}
+                        {templates.map((t) => <button key={t.id} type="button" onClick={() => { close(); void applyTemplate(t); }} className="block w-full rounded-lg px-2.5 py-2 text-left hover:bg-black/[0.04]"><span className="block text-[13px] font-medium text-ink">{t.name}</span><span className="block truncate text-xs text-muted">{t.text}</span></button>)}
                         <button type="button" onClick={() => { close(); setManage(true); }} className="mt-1 block w-full border-t border-line px-2.5 pt-2 pb-1 text-left text-xs font-medium text-accent hover:underline">Administrar plantillas</button>
                       </>
                     )}
@@ -168,7 +179,7 @@ function TemplatesModal({ onClose }: { onClose: () => void }) {
     if (await confirm({ title: `Eliminar "${t.name}"`, message: 'La plantilla se borra definitivamente.', confirmLabel: 'Eliminar' })) await run(() => services.messaging.removeTemplate(t.id));
   };
   return (
-    <Modal open onClose={onClose} title="Plantillas de mensajes" description="Variables: {huesped}, {departamento}, {direccion}, {checkin}, {checkout}"
+    <Modal open onClose={onClose} title="Plantillas de mensajes" description="Variables: {huesped}, {departamento}, {direccion}, {checkin}, {checkout}, {pase} (link del Pase RGM: si la reserva no tiene, se crea al usar la plantilla)"
       footer={editing ? <><Button onClick={() => setEditing(null)}>Volver</Button><Button variant="primary" type="submit" form="tpl-form">Guardar plantilla</Button></> : <><Button onClick={onClose}>Cerrar</Button><Button variant="primary" icon={Plus} onClick={() => setEditing({ name: '', text: '' })}>Nueva plantilla</Button></>}>
       {editing ? (
         <form id="tpl-form" onSubmit={save} className="space-y-4">

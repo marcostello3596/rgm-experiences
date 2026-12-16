@@ -2,6 +2,9 @@
    index.html                      → home
    propiedades/index.html          → listado      (base ../)
    propiedades/<slug>/index.html   → cada depto   (base ../../)
+   experiencias/…                  → listado y fichas de experiencias
+   beneficios/index.html           → beneficios para huéspedes (base ../)
+   pase/index.html                 → Pase RGM: valida el pase de un huésped (base ../)
    propiedades.html                → redirección a propiedades/ (links viejos)
 Uso: python3 build.py"""
 import re, os
@@ -77,8 +80,22 @@ for slug, name in exps:
     page = h + '<div class="rgm-page" data-page="exp" data-slug="%s">\n\n' % slug + subnav + rd('exp-main.html') + '\n' + faq_only + subtail
     write('experiencias/%s/index.html' % slug, full(page, '../../'))
 
+# Beneficios para huéspedes (convenios cargados en el PMS → /api/public/beneficios)
+bhead = head.replace('<title>RGM Experiences</title>', '<title>Beneficios para huéspedes · RGM Experiences</title>')
+benefits = bhead + '<div class="rgm-page" data-page="benefits">\n\n' + subnav + rd('benefits-main.html') + '\n' + subtail
+write('beneficios/index.html', full(benefits, '../'))
+
+# Pase RGM (/pase/?r=<reserva>&c=<código>): no se indexa y no manda el link (con el código) como referer.
+# El QR lo dibuja qrcode-generator (MIT) desde jsDelivr, con control de integridad.
+QR_JS = ('<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" '
+         'integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>\n')
+shead = head.replace('<title>RGM Experiences</title>', '<title>Pase RGM · RGM Experiences</title>\n<meta name="robots" content="noindex, nofollow">\n<meta name="referrer" content="no-referrer">')
+spage = shead + '<div class="rgm-page" data-page="pass">\n\n' + subnav + rd('pass-main.html') + '\n' + subtail.replace('<script src="js/i18n.js"></script>', QR_JS + '<script src="js/i18n.js"></script>')
+assert QR_JS in spage
+write('pase/index.html', full(spage, '../'))
+
 # Redirección de la URL vieja
 write('propiedades.html', '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>RGM Experiences</title>'
       '<script>location.replace("propiedades/" + location.search);</script>'
       '<meta http-equiv="refresh" content="0; url=propiedades/"></head><body></body></html>\n')
-print('ok:', 'index, propiedades/,', ', '.join(x[0] for x in apts), '| experiencias:', ', '.join(s for s, _ in exps))
+print('ok:', 'index, propiedades/,', ', '.join(x[0] for x in apts), '| experiencias:', ', '.join(s for s, _ in exps), '| beneficios/, pase/')
