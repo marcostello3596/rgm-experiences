@@ -351,7 +351,13 @@ export const CATALOG: CatalogEntry[] = [
   { slug: 'pasaje-san-martin-clasico', names: ['Pasaje San Martín · Clásico', 'Pasaje San Martín Clásico', 'Pasaje San Martín 1', 'Galería Clásico', 'Galería San Martín Clásico', 'Clásico'], publicName: 'Apartamento Pasaje San Martín · Clásico', bedrooms: 3, beds: 4, bathrooms: 1,
     photos: gal('pasaje-san-martin-clasico', 16), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Cafetera', 'TV', 'Ropa blanca'], basePrice: 75 },
   { slug: 'pasaje-san-martin-comic', names: ['Pasaje San Martín · Cómic', 'Pasaje San Martín Cómic', 'Pasaje San Martín 2', 'Galería Cómic', 'Galería San Martín Cómic', 'Cómic'], publicName: 'Apartamento Pasaje San Martín · Cómic', bedrooms: 3, beds: 4, bathrooms: 1,
-    photos: gal('pasaje-san-martin-comic', 18), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 60 }
+    photos: gal('pasaje-san-martin-comic', 18), amenities: ['Wi-Fi', 'Aire acondicionado', 'Cocina equipada', 'TV', 'Ropa blanca'], basePrice: 60 },
+  { slug: 'zapata-house', names: ['Zapata House', 'Zapata'], publicName: 'Zapata House', bedrooms: 3, beds: 5, bathrooms: 1,
+    photos: gal('zapata-house', 16), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Lavarropas', 'TV', 'Secador de pelo', 'Ropa blanca', 'Patio', 'Parrilla'], basePrice: 70 },
+  { slug: '9-de-julio', names: ['9 de Julio', 'Apart 9 de Julio'], publicName: 'Apartamento 9 de Julio', bedrooms: 2, beds: 3, bathrooms: 2,
+    photos: gal('9-de-julio', 10), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Cafetera', 'Lavarropas', 'TV', 'Secador de pelo', 'Ropa blanca', 'Ascensor'], basePrice: 60 },
+  { slug: 'gutierrez', names: ['Gutiérrez', 'Apart Gutiérrez'], publicName: 'Apartamento Gutiérrez', bedrooms: 3, beds: 4, bathrooms: 1,
+    photos: gal('gutierrez', 12), amenities: ['Wi-Fi', 'Aire acondicionado', 'Calefacción', 'Cocina equipada', 'Lavarropas', 'TV', 'Ropa blanca', 'Balcón'], basePrice: 60 }
 ];
 
 function gal(slug: string, n: number): string[] { return Array.from({ length: n }, (_, i) => `/img/apts/${slug}/${String(i + 1).padStart(2, '0')}.jpg`); }

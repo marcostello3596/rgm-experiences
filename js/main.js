@@ -31,7 +31,10 @@
   function sm(src) { return /^img\/(apts\/|exp-)/.test(src) ? src.replace(/^img\//, 'img/sm/') : src; }
   function fmtNum(n) { return n == null ? '—' : String(n).replace('.', lang === 'en' ? '.' : ','); }
   // Departamento vs casa, monoambiente y datos sin cargar (null)
-  function aptPrefix(a) { return a.kind === 'house' ? t('apts.prefixHouse') : t('apts.prefix'); }
+  // kind 'house': casa fuera de la ciudad ("Casa Potrerillos"); 'cityhouse': casa en la ciudad con nombre propio ("Zapata House"), va en el mapa del centro
+  function isHouse(a) { return a.kind === 'house' || a.kind === 'cityhouse'; }
+  function aptPrefix(a) { return a.kind === 'cityhouse' ? '' : a.kind === 'house' ? t('apts.prefixHouse') : t('apts.prefix'); }
+  function aptHead(a) { var p = aptPrefix(a); return (p ? p + ' ' : '') + '<em>' + esc(a.name) + '</em>'; }
   function aptLabel(a) { return a.kind === 'house' ? t('apts.prefixHouse') + ' ' + a.name : a.name; }
   function fmtRooms(n) { return n === 0 ? t('apts.studio') : fmtNum(n); }
   function fmtSleeps(a) { return a.sleepsLabel || fmtNum(a.sleeps); }
@@ -256,7 +259,7 @@
         var p = pair.split(':'); el.setAttribute(p[0].trim(), t(p[1].trim()));
       });
     });
-    document.title = PAGE === 'exp' && CUR_EXP ? t('x.metaTitle', { name: L(CUR_EXP.name) }) : PAGE === 'apt' && CUR_APT ? t(CUR_APT.kind === 'house' ? 'apt.metaTitleHouse' : 'apt.metaTitle', { name: CUR_APT.name, zone: CUR_APT.zone }) : t(PAGE === 'props' ? 'props.metaTitle' : PAGE === 'exps' ? 'xs.metaTitle' : PAGE === 'benefits' ? 'bn.metaTitle' : PAGE === 'pass' ? 'pass.metaTitle' : 'meta.title');
+    document.title = PAGE === 'exp' && CUR_EXP ? t('x.metaTitle', { name: L(CUR_EXP.name) }) : PAGE === 'apt' && CUR_APT ? t(CUR_APT.kind === 'house' ? 'apt.metaTitleHouse' : CUR_APT.kind === 'cityhouse' ? 'apt.metaTitleCity' : 'apt.metaTitle', { name: CUR_APT.name, zone: CUR_APT.zone }) : t(PAGE === 'props' ? 'props.metaTitle' : PAGE === 'exps' ? 'xs.metaTitle' : PAGE === 'benefits' ? 'bn.metaTitle' : PAGE === 'pass' ? 'pass.metaTitle' : 'meta.title');
     var md = $('meta[name="description"]'); if (md) md.setAttribute('content', t(PAGE === 'benefits' ? 'bn.metaDesc' : 'meta.desc'));
     $$('.lang__btn').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-lang') === lang ? 'true' : 'false'); });
     $$('[data-wa="hello"]').forEach(function (a) { a.href = waLink(t('wa.hello')); });
@@ -324,7 +327,7 @@
     cards.innerHTML = APTS.map(function (a) {
       return '<article class="apts__card">' +
         '<p class="eyebrow apts__zone">' + zoneName(a.zone) + '</p>' +
-        '<h3 class="apts__name">' + aptPrefix(a) + ' <em>' + a.name + '</em></h3>' +
+        '<h3 class="apts__name">' + aptHead(a) + '</h3>' +
         '<p class="apts__tag">' + L(a.tag) + '</p>' +
         '<dl class="facts"><div><dt>' + t('apts.bedrooms') + '</dt><dd>' + fmtRooms(a.bedrooms) + '</dd></div>' +
         '<div><dt>' + t('apts.baths') + '</dt><dd>' + fmtNum(a.baths) + '</dd></div>' +
@@ -388,7 +391,7 @@
           (a.badge ? '<span class="wcard__badge">' + esc(L(a.badge)) + '</span>' : '') + '</a>' +
         '<div class="wcard__body">' +
           '<p class="wcard__n"><span>' + pad(k + 1) + '</span>' + esc(aptFacts(a)) + '</p>' +
-          '<h3 class="wcard__name"><a href="' + aptURL(a) + '">' + aptPrefix(a) + ' <em>' + esc(a.name) + '</em></a></h3>' +
+          '<h3 class="wcard__name"><a href="' + aptURL(a) + '">' + aptHead(a) + '</a></h3>' +
           '<p class="wcard__tag">' + esc(L(a.tag)) + '</p>' +
           '<p class="rate wcard__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
           '<ul class="wcard__walk" aria-label="' + esc(t('where.walk')) + '">' + walkList(c) + '</ul>' +
@@ -401,7 +404,7 @@
           (a.badge ? '<span class="wcar__badge">' + esc(L(a.badge)) + '</span>' : '') + '</a>' +
         '<div class="wcar__body">' +
           '<p class="wcar__n"><span>' + pad(k + 1) + '</span>' + esc(aptFacts(a)) + '</p>' +
-          '<h3 class="wcar__name"><a href="' + aptURL(a) + '"><span class="sr-only">' + aptPrefix(a) + ' </span><em>' + esc(a.name) + '</em></a></h3>' +
+          '<h3 class="wcar__name"><a href="' + aptURL(a) + '">' + (aptPrefix(a) ? '<span class="sr-only">' + aptPrefix(a) + ' </span>' : '') + '<em>' + esc(a.name) + '</em></a></h3>' +
           '<p class="rate wcar__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
           '<ul class="wcar__walk" aria-label="' + esc(t('where.walk')) + '">' + walkList(c, true) + '</ul>' +
         '</div></li>';
@@ -777,7 +780,7 @@
             a.sleeps ? t('props.upTo', { n: a.sleeps }) : ''
           ].filter(Boolean).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
           '<p class="rate prop__rate" data-rate-apt="' + APTS.indexOf(a) + '" hidden></p>' +
-          '<div class="prop__foot"><a class="btn btn--outline btn--small-inline" href="' + aptURL(a) + '">' + t(a.kind === 'house' ? 'apt.viewHouse' : 'apt.view') + '</a><button type="button" class="btn btn--small-inline" data-book-apt-i="' + APTS.indexOf(a) + '" data-cta-apt="' + APTS.indexOf(a) + '">' + t(LIVE.bookable(a) ? 'props.ctaLive' : 'props.cta') + '</button></div>' +
+          '<div class="prop__foot"><a class="btn btn--outline btn--small-inline" href="' + aptURL(a) + '">' + t(isHouse(a) ? 'apt.viewHouse' : 'apt.view') + '</a><button type="button" class="btn btn--small-inline" data-book-apt-i="' + APTS.indexOf(a) + '" data-cta-apt="' + APTS.indexOf(a) + '">' + t(LIVE.bookable(a) ? 'props.ctaLive' : 'props.cta') + '</button></div>' +
         '</div></article>';
     }).join('');
     $('[data-props-count]').textContent = list.length === 1 ? t('props.count1') : t('props.countN', { n: list.length });
@@ -1196,7 +1199,7 @@
     function popups() {
       markers.forEach(function (m) {
         var a = m._apt, z = CFG.zones.filter(function (x) { return x.es === a.zone; })[0];
-        m.bindPopup('<div class="pmap__pop"><img decoding="async" src="' + sm(a.img) + '" alt=""><div><p class="eyebrow">' + (z ? L(z) : a.zone) + '</p><strong>' + aptLabel(a) + '</strong><a href="' + aptURL(a) + '">' + t(a.kind === 'house' ? 'apt.viewHouse' : 'apt.view') + ' →</a></div></div>');
+        m.bindPopup('<div class="pmap__pop"><img decoding="async" src="' + sm(a.img) + '" alt=""><div><p class="eyebrow">' + (z ? L(z) : a.zone) + '</p><strong>' + aptLabel(a) + '</strong><a href="' + aptURL(a) + '">' + t(isHouse(a) ? 'apt.viewHouse' : 'apt.view') + ' →</a></div></div>');
       });
     }
     function view(v) {
@@ -1287,8 +1290,8 @@
 
     function render() {
       $('[data-apt-crumb]').textContent = aptLabel(a);
-      $('[data-apt-title]').innerHTML = aptPrefix(a) + ' <em>' + a.name + '</em>';
-      if (a.kind === 'house') $$('[data-i18n="apt.eyebrow"]').forEach(function (el) { el.textContent = t('apt.eyebrowHouse'); });
+      $('[data-apt-title]').innerHTML = aptHead(a);
+      if (isHouse(a)) $$('[data-i18n="apt.eyebrow"]').forEach(function (el) { el.textContent = t('apt.eyebrowHouse'); });
       $('[data-apt-zone]').textContent = zoneName(a.zone);
       $('[data-apt-stats]').innerHTML = [
         ['apt.guests', fmtSleeps(a)], ['apt.bedrooms', fmtRooms(a.bedrooms)], ['apt.baths', fmtNum(a.baths)], ['apt.beds', D.beds && typeof D.beds === 'object' ? L(D.beds) : fmtNum(D.beds != null ? D.beds : a.bedrooms)]
@@ -2230,6 +2233,15 @@
 
     // ---------- dibujo de cada cuadro ----------
     var P = [], VIS = [], rafId = 0;
+    // Altura del aviso "← Parque San Martín": a la altura del parque, pero sin tapar un pin que caiga cerca del borde izquierdo
+    function edgeY() {
+      var lo = it + 16, hi = vh - ib - 16, y = Math.max(lo, Math.min(hi, sy(PARK[1]))), w = edge.offsetWidth + 22;
+      P.forEach(function (p) {
+        if (p[0] < -10 || p[0] > w || Math.abs(p[1] - y) > 42) return;
+        y = p[1] - 48 >= lo ? p[1] - 48 : p[1] + 48;
+      });
+      return Math.max(lo, Math.min(hi, y));
+    }
     function lblT(o, x, y) { return 'translate3d(' + (x + o.ox).toFixed(1) + 'px,' + (y + o.oy).toFixed(1) + 'px,0)' + (o.a ? ' rotate(' + o.a + 'deg)' : '') + ' translate(-50%,-50%)' + o.extra; }
     function render() {
       if (!S0) return;
@@ -2244,7 +2256,7 @@
       pins.forEach(function (el, i) { el.style.transform = 'translate3d(' + P[i][0].toFixed(1) + 'px,' + P[i][1].toFixed(1) + 'px,0)'; });
       rays();
       VIS.forEach(function (o) { o.el.style.transform = lblT(o, sx(o.x), sy(o.y)); });
-      if (edge.classList.contains('is-v')) edge.style.transform = 'translate3d(0,' + Math.max(it + 16, Math.min(vh - ib - 16, sy(PARK[1]))).toFixed(1) + 'px,0) translateY(-50%)';
+      if (edge.classList.contains('is-v')) edge.style.transform = 'translate3d(0,' + edgeY().toFixed(1) + 'px,0) translateY(-50%)';
       // escala gráfica
       var Ls = [25, 50, 100, 200, 300, 500, 1000], L = 25;
       Ls.forEach(function (m) { if (m * cam.s <= 92) L = m; });
@@ -2330,7 +2342,7 @@
       }
       // aviso del parque (fuera de cuadro, en el borde izquierdo)
       var pOut = sx(PARK[0]) < 30;
-      if (pOut) { var ey = Math.max(it + 16, Math.min(vh - ib - 16, sy(PARK[1]))); occ.push([0, ey - 20, edge.offsetWidth + 8, ey + 20]); }
+      if (pOut) { var ey = edgeY(); occ.push([0, ey - 20, edge.offsetWidth + 8, ey + 20]); }
       // los minutos de los recorridos se ubican antes que los nombres (los nombres se corren o se ocultan)
       rays(); occ = occ.concat(BUBR.map(function (r) { return [r[0] - 3, r[1] - 3, r[2] + 3, r[3] + 3]; }));
       var allow = cam.s >= .46 ? 3 : cam.s >= .27 ? 2 : 1, shown = [];

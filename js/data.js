@@ -3,7 +3,8 @@
  * APARTMENTS / EXPERIENCES / TESTIMONIALS / FAQ / GALLERY: agregá o quitá
  * elementos y la página se arma sola (slider, contadores y números incluidos).
  * `slug` define la URL de cada departamento: /propiedades/<slug>/ (en minúsculas, sin tildes).
- * `coords` [lat, lng] ubica el pin en el mapa de /propiedades/. `kind: 'house'` lo muestra como "Casa".
+ * `coords` [lat, lng] ubica el pin en el mapa de /propiedades/. `kind: 'house'` lo muestra como "Casa" fuera de la ciudad;
+ *   `kind: 'cityhouse'` es una casa en la ciudad con nombre propio (sin prefijo, va en el mapa del centro). `kind` va justo después de `zone`.
  * `bedrooms: 0` se muestra como monoambiente; `null` oculta el dato.
  * `b24` es el id de la habitación en Beds24: de ahí salen precio, disponibilidad y la reserva online
  *   (va después de `zone`: src/build.py lee slug, name y zone en ese orden para armar las fichas).
@@ -114,6 +115,25 @@ window.RGM_APARTMENTS = [
     badge: { es: 'Diseño único', en: 'One of a kind', pt: 'Design único' },
     tag: { es: 'Todo dibujado en blanco y negro · Bañera con patas · En el Pasaje San Martín', en: 'Hand-drawn in black and white · Clawfoot tub · In the Pasaje San Martín', pt: 'Todo desenhado em preto e branco · Banheira com pés · No Pasaje San Martín' },
     bedrooms: 3, baths: 1, sleeps: 5, parking: false
+  },
+  {
+    slug: 'zapata-house', name: 'Zapata House', zone: 'Ciudad de Mendoza', kind: 'cityhouse', b24: 775958, aka: ['Zapata'], img: 'img/apts/zapata-house/01.jpg', img2: 'img/apts/zapata-house/03.jpg',
+    coords: [-32.8893, -68.85784],
+    badge: { es: 'Casa con parrilla', en: 'House with grill', pt: 'Casa com churrasqueira' },
+    tag: { es: 'Patio con parrilla · Tres dormitorios · Entre Arístides y el Parque San Martín', en: 'Patio with barbecue · Three bedrooms · Between Arístides and San Martín Park', pt: 'Pátio com churrasqueira · Três quartos · Entre a Arístides e o Parque San Martín' },
+    bedrooms: 3, baths: 1, sleeps: 6, parking: false
+  },
+  {
+    slug: '9-de-julio', name: '9 de Julio', zone: 'Ciudad de Mendoza', b24: 775959, aka: ['Apart 9 de Julio', 'Nueve de Julio'], img: 'img/apts/9-de-julio/01.jpg', img2: 'img/apts/9-de-julio/02.jpg',
+    coords: [-32.89092, -68.84093],
+    tag: { es: 'A metros de la Peatonal Sarmiento · Dos dormitorios · Dos baños', en: 'Steps from Sarmiento pedestrian street · Two bedrooms · Two bathrooms', pt: 'A metros do calçadão Sarmiento · Dois quartos · Dois banheiros' },
+    bedrooms: 2, baths: 2, sleeps: 5, sleepsLabel: '4/5', parking: false
+  },
+  {
+    slug: 'gutierrez', name: 'Gutiérrez', zone: 'Ciudad de Mendoza', b24: 775960, aka: ['Apart Gutiérrez'], img: 'img/apts/gutierrez/01.jpg', img2: 'img/apts/gutierrez/02.jpg',
+    coords: [-32.88646, -68.84832],
+    tag: { es: 'Balcón entre árboles · Tres dormitorios · A dos minutos de Plaza Chile', en: 'Leafy balcony · Three bedrooms · Two minutes from Plaza Chile', pt: 'Varanda entre árvores · Três quartos · A dois minutos da Plaza Chile' },
+    bedrooms: 3, baths: 1, sleeps: 6, parking: false
   }
 ];
 

@@ -55,13 +55,13 @@ write('propiedades/index.html', full(props, '../'))
 
 # Fichas de departamentos
 data = open(os.path.join(OUT, 'js', 'data.js'), encoding='utf-8').read()
-apts = re.findall(r"slug: '([^']+)', name: '([^']+)', zone: '([^']+)'(, kind: 'house')?", data)
+apts = re.findall(r"slug: '([^']+)', name: '([^']+)', zone: '([^']+)'(?:, kind: '(house|cityhouse)')?", data)
 import shutil
 for d in os.listdir(os.path.join(OUT, 'propiedades')):
     if os.path.isdir(os.path.join(OUT, 'propiedades', d)) and d not in [x[0] for x in apts]:
         shutil.rmtree(os.path.join(OUT, 'propiedades', d))   # fichas de deptos que ya no existen
 for slug, name, zone, house in apts:
-    h = head.replace('<title>RGM Experiences</title>', '<title>%s %s en %s · RGM Experiences</title>' % ('Casa' if house else 'Apartamento', name, zone))
+    h = head.replace('<title>RGM Experiences</title>', '<title>%s%s en %s · RGM Experiences</title>' % ({'house': 'Casa ', 'cityhouse': ''}.get(house, 'Apartamento '), name, zone))
     page = h + '<div class="rgm-page" data-page="apt" data-slug="%s">\n\n' % slug + subnav + rd('apt-main.html') + '\n' + faq_only + subtail
     write('propiedades/%s/index.html' % slug, full(page, '../../'))
 
